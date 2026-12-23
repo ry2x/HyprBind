@@ -5,7 +5,7 @@
 HyprBind lists the keybindings in your running Hyprland session. Search by key,
 description, command or submap, then export the results as JSON or plain text.
 
-![HyprBind showing global and resize bindings with the Command column enabled](docs/images/screenshot_hyprbind.png)
+![HyprBind showing keybindings, submaps and descriptions](docs/images/screenshot_hyprbind.png)
 
 ## Requirements
 
@@ -36,7 +36,8 @@ name. From the checkout, replace `hyprbind` with `cargo run --quiet --`.
 - Press **/** to focus search. Use the gear button to choose search targets
   and visible columns independently. **Esc** closes Options.
 - The Windows key icon represents **Super**. Search for `Super` to find these
-  bindings. The wider **Shift** key includes its name to distinguish it from **↑**.
+  bindings. **Shift** shows an outlined arrow centered on a wide keycap.
+  The **Up** arrow uses a standard-width keycap.
 - Mouse clicks show the pressed button filled in and labeled **Left** or
   **Right**. An arrow beside the mouse inside the same keycap indicates the
   scroll direction.
@@ -53,12 +54,12 @@ name. From the checkout, replace `hyprbind` with `cargo run --quiet --`.
 - Enable **ZEN Mode** in Options to hide the toolbar. Press **Enter** to
   dismiss the notice and **Z** to leave ZEN mode.
 
-<details>
-<summary>ZEN mode with the light theme</summary>
+  <details>
+  <summary>👉 What Zen Mode Looks Like</summary>
 
-![HyprBind in ZEN mode](docs/images/screenshot_hyprbind_zen.png)
+  ![HyprBind in ZEN mode](docs/images/screenshot_hyprbind_zen.png)
 
-</details>
+  </details>
 
 ## Describe your bindings
 
