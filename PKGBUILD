@@ -31,7 +31,7 @@ package() {
 
   install -Dm755 "target/release/$_pkgname" "$pkgdir/usr/bin/$pkgname"
 
-  install -Dm644 "assets/logo_hyprbind.png" "$pkgdir/usr/share/pixmaps/$pkgname.png"
+  install -Dm644 "assets/icons/hyprbind.png" "$pkgdir/usr/share/pixmaps/$pkgname.png"
   install -Dm644 "hyprbind.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
 
   install -Dm644 "LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"

@@ -31,13 +31,16 @@ fn main() -> Result<(), eframe::Error> {
 }
 
 fn run_gui() -> Result<(), eframe::Error> {
-    let icon_data = load_icon();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1000.0, 700.0])
+        .with_title("HyprBind");
+
+    if let Some(icon_data) = load_icon() {
+        viewport = viewport.with_icon(icon_data);
+    }
 
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1000.0, 700.0])
-            .with_title("HyprBind")
-            .with_icon(icon_data),
+        viewport,
         ..Default::default()
     };
 
@@ -52,16 +55,12 @@ fn run_gui() -> Result<(), eframe::Error> {
     )
 }
 
-fn load_icon() -> egui::IconData {
-    let icon_bytes = include_bytes!("../assets/logo_hyprbind.png");
-    let image = image::load_from_memory(icon_bytes)
-        .expect("Failed to load icon")
-        .into_rgba8();
-    let (width, height) = image.dimensions();
+fn load_icon() -> Option<egui::IconData> {
+    let (rgba, width, height) = ui::styling::load_app_logo_rgba()?;
 
-    egui::IconData {
-        rgba: image.into_raw(),
+    Some(egui::IconData {
+        rgba,
         width,
         height,
-    }
+    })
 }

@@ -9,6 +9,15 @@ repository = "https://github.com/ry2x/HyprBind"
 readme = "README.md"
 keywords = ["hyprland", "gui", "keybindings", "linux"]
 categories = ["gui", "visualization"]
+exclude = [
+  ".editorconfig",
+  ".github/",
+  ".idea/",
+  "AGENTS.md",
+  "PKGBUILD",
+  "docs/",
+  "rust-toolchain.toml",
+]
 
 [dependencies]
 eframe = { version = "0.33.0", default-features = false, features = [

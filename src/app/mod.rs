@@ -35,16 +35,13 @@ impl KeybindsApp {
     }
 
     fn load_logo_texture_if_needed(&mut self, ctx: &egui::Context) {
-        if self.state.logo_texture.is_none() {
-            let logo_bytes = include_bytes!("../../assets/logo_hyprbind.png");
-            if let Ok(image) = image::load_from_memory(logo_bytes) {
-                let size = [image.width() as usize, image.height() as usize];
-                let image_buffer = image.to_rgba8();
-                let pixels = image_buffer.as_flat_samples();
-                let color_image = egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_slice());
-                self.state.logo_texture =
-                    Some(ctx.load_texture("logo", color_image, egui::TextureOptions::LINEAR));
-            }
+        if self.state.logo_texture.is_none()
+            && let Some((rgba, width, height)) = crate::ui::styling::load_app_logo_rgba()
+        {
+            let size = [width as usize, height as usize];
+            let color_image = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
+            self.state.logo_texture =
+                Some(ctx.load_texture("logo", color_image, egui::TextureOptions::LINEAR));
         }
     }
 
