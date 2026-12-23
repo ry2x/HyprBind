@@ -1,12 +1,12 @@
 # HyprBind – Hyprland Keybind Viewer
 
-![HyprBind hero](assets/logo_hyprbind_bg.png)
+![HyprBind hero](docs/images/logo_hyprbind_bg.png)
 
 A fast, minimal GUI to view Hyprland keybinds parsed from `hyprctl binds`. Built with Rust + eframe/egui.
 
 ## Screenshot
 
-![App screenshot](assets/screenshot_hyprbind.png)
+![App screenshot](docs/images/screenshot_hyprbind.png)
 
 ## Requirements
 
@@ -54,7 +54,7 @@ sudo pacman -U hyprbind-<tag>-x86_64.pkg.tar.zst
 
     <summary>👉 What Zen Mode Looks Like</summary>
 
-    ![Zen Mode screenshot](assets/screenshot_hyprbind_zen.png)
+    ![Zen Mode screenshot](docs/images/screenshot_hyprbind_zen.png)
 
     </details>
 
