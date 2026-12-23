@@ -53,46 +53,76 @@ fn render_header_cell(
     clicked
 }
 
+const KEY_HEIGHT: f32 = 28.0;
+const ICON_SIZE: f32 = 16.0;
+const LARGE_ICON_SIZE: f32 = 18.0;
+const ICON_GAP: f32 = 4.0;
+
 fn keycap(ui: &mut egui::Ui, key: &str) {
     let cap = keycap_for(key);
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(7, 4))
-        .corner_radius(6.0)
-        .fill(ui.visuals().widgets.inactive.bg_fill)
-        .stroke(egui::Stroke::new(1.5_f32, ui.visuals().hyperlink_color))
-        .show(ui, |ui| {
-            let color = ui.visuals().strong_text_color();
-            let label = |text: &str| egui::RichText::new(text).size(13.0).strong();
-            match cap {
-                Keycap::Text(text) => {
-                    ui.label(label(text));
-                }
-                Keycap::Symbol(icon) => {
-                    ui.add(icon.image(color, 16.0));
-                }
-                Keycap::Labeled(icon, text) => {
-                    ui.add(icon.image(color, 18.0));
-                    ui.label(label(text));
-                }
-                Keycap::Wheel(direction) => {
-                    ui.add(Icon::Mouse.image(color, 18.0));
-                    ui.add(direction.image(color, 16.0));
-                }
-            }
-        })
-        .response
-        .on_hover_text(if cap == Keycap::Symbol(Icon::Super) {
-            "Super (Win)"
-        } else {
-            key
-        });
+    let (leading, symbol, text) = match cap {
+        Keycap::Text(text) => (None, None, Some(text)),
+        Keycap::Symbol(icon) => (None, Some(icon), None),
+        Keycap::Labeled(icon, text) => (Some(icon), None, Some(text)),
+        Keycap::Wheel(direction) => (Some(Icon::Mouse), Some(direction), None),
+    };
+    let prefix = if leading.is_some() {
+        LARGE_ICON_SIZE + ICON_GAP
+    } else {
+        0.0
+    };
+    let label = text.map(|text| {
+        egui::WidgetText::from(egui::RichText::new(text).size(13.0).strong()).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            f32::from(Keycap::MAX_WIDTH) - Keycap::HORIZONTAL_PADDING - prefix,
+            egui::TextStyle::Body,
+        )
+    });
+    let symbol_size = if symbol == Some(Icon::Shift) {
+        LARGE_ICON_SIZE
+    } else {
+        ICON_SIZE
+    };
+    let content_width = prefix + label.as_ref().map_or(symbol_size, |galley| galley.size().x);
+    let size = egui::vec2(f32::from(cap.width(content_width)), KEY_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().rect(
+        rect,
+        6.0,
+        ui.visuals().widgets.inactive.bg_fill,
+        egui::Stroke::new(1.5_f32, ui.visuals().hyperlink_color),
+        egui::StrokeKind::Inside,
+    );
+
+    let color = ui.visuals().strong_text_color();
+    let content =
+        egui::Rect::from_center_size(rect.center(), egui::vec2(content_width, KEY_HEIGHT));
+    if let Some(icon) = leading {
+        let bounds = egui::Align2::LEFT_CENTER
+            .align_size_within_rect(egui::Vec2::splat(LARGE_ICON_SIZE), content);
+        icon.image(color, LARGE_ICON_SIZE).paint_at(ui, bounds);
+    }
+    if let Some(icon) = symbol {
+        let bounds = egui::Align2::RIGHT_CENTER
+            .align_size_within_rect(egui::Vec2::splat(symbol_size), content);
+        icon.image(color, symbol_size).paint_at(ui, bounds);
+    }
+    if let Some(galley) = label {
+        let bounds = egui::Align2::RIGHT_CENTER.align_size_within_rect(galley.size(), content);
+        ui.painter().galley(bounds.min, galley, color);
+    }
+    response.on_hover_text(if cap == Keycap::Symbol(Icon::Super) {
+        "Super (Win)"
+    } else {
+        key
+    });
 }
 
 fn render_cell(ui: &mut egui::Ui, column: SortColumn, entry: &KeyBindEntry) {
     ui.add_space(8.0);
     match column {
         SortColumn::Keybind => {
-            // Keep common four-modifier chords within the default column width.
             ui.spacing_mut().item_spacing.x = 4.0;
             for modifier in entry.modifiers.split('+').filter(|s| !s.is_empty()) {
                 keycap(ui, modifier);
@@ -139,7 +169,7 @@ pub struct TableView<'a> {
 pub fn render_table(ui: &mut egui::Ui, view: &TableView<'_>) -> Option<SortColumn> {
     let vis = view.columns;
     let columns = [
-        (vis.keybind, SortColumn::Keybind, "Keybind", 296.0),
+        (vis.keybind, SortColumn::Keybind, "Keybind", 352.0),
         (vis.submap, SortColumn::Submap, "Submap", 130.0),
         (
             vis.description,

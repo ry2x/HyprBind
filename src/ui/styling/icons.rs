@@ -37,15 +37,41 @@ pub enum Keycap<'a> {
     Wheel(Icon),
 }
 
+impl Keycap<'_> {
+    pub const MAX_WIDTH: u8 = 120;
+    pub const HORIZONTAL_PADDING: f32 = 8.0;
+
+    /// Choose the smallest preset that fits both the key type and its rendered content.
+    pub fn width(self, content_width: f32) -> u8 {
+        const STANDARD: u8 = 32;
+        const MEDIUM: u8 = 44;
+        const WIDE: u8 = 68;
+        let minimum = match self {
+            Self::Symbol(Icon::Super | Icon::Tab | Icon::Enter | Icon::Backspace)
+            | Self::Text("Ctrl" | "Alt") => MEDIUM,
+            Self::Symbol(Icon::Shift) | Self::Labeled(..) | Self::Wheel(_) => WIDE,
+            Self::Text(_) | Self::Symbol(_) => STANDARD,
+        };
+        [STANDARD, MEDIUM, WIDE]
+            .into_iter()
+            .find(|&width| {
+                width >= minimum && f32::from(width) >= content_width + Self::HORIZONTAL_PADDING
+            })
+            .unwrap_or(Self::MAX_WIDTH)
+    }
+}
+
 pub fn keycap_for(key: &str) -> Keycap<'_> {
     use Keycap::{Labeled, Symbol, Text, Wheel};
 
     const KEYS: &[(&str, Keycap<'static>)] = &[
         ("super", Symbol(Icon::Super)),
-        ("shift", Labeled(Icon::Shift, "Shift")),
+        ("shift", Symbol(Icon::Shift)),
         ("ctrl", Text("Ctrl")),
         ("control", Text("Ctrl")),
         ("alt", Text("Alt")),
+        ("escape", Text("ESC")),
+        ("esc", Text("ESC")),
         ("semicolon", Text(";")),
         ("mouse:272", Labeled(Icon::MouseLeft, "Left")),
         ("mouse:273", Labeled(Icon::MouseRight, "Right")),
