@@ -11,19 +11,17 @@ pub fn render_sort_button(
     sort_column: SortColumn,
     sort_state: SortState,
 ) -> bool {
-    let mut button_text = label.to_string();
-    let sort_indicator = if sort_column == column {
-        match sort_state {
-            SortState::Ascending => " ▲",
-            SortState::Descending => " ▼",
-            SortState::None => "",
-        }
-    } else {
-        ""
+    let mut heading = egui::Atoms::new(egui::RichText::new(label).strong().size(14.0));
+    let indicator = match (sort_column == column, sort_state) {
+        (true, SortState::Ascending) => Some(Icon::Up),
+        (true, SortState::Descending) => Some(Icon::Down),
+        _ => None,
     };
-    button_text.push_str(sort_indicator);
+    if let Some(icon) = indicator {
+        heading.push_right(icon.image(ui.visuals().strong_text_color(), ICON_SIZE));
+    }
 
-    let button = egui::Button::new(egui::RichText::new(button_text).strong().size(14.0))
+    let button = egui::Button::new(heading)
         .fill(egui::Color32::TRANSPARENT)
         .stroke(egui::Stroke::new(1.0_f32, ui.visuals().hyperlink_color));
 
