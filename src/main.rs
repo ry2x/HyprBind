@@ -8,26 +8,19 @@ mod ui;
 mod tests;
 
 use app::KeybindsApp;
-use cli::CliAction;
+use clap::Parser;
 use eframe::egui;
-use ui::styling::fonts::setup_custom_fonts;
 
 fn main() -> Result<(), eframe::Error> {
-    match cli::parse_args() {
-        CliAction::WriteDefaultCss { force } => {
-            cli::handle_write_css(force);
-            Ok(())
-        }
-        CliAction::OutputJson => {
-            cli::handle_json_output();
-            Ok(())
-        }
-        CliAction::OutputDmenu => {
-            cli::handle_dmenu_output();
-            Ok(())
-        }
-        CliAction::RunGui => run_gui(),
+    let cli = cli::Cli::parse();
+    if cli.run_gui() {
+        return run_gui();
     }
+    if let Err(error) = cli.run() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 fn run_gui() -> Result<(), eframe::Error> {
@@ -48,9 +41,8 @@ fn run_gui() -> Result<(), eframe::Error> {
         "HyprBind",
         options,
         Box::new(|cc| {
-            setup_custom_fonts(&cc.egui_ctx);
-            ui::styling::css::apply_default_if_exists(&cc.egui_ctx);
-            Ok(Box::new(KeybindsApp::new()))
+            egui_extras::install_image_loaders(&cc.egui_ctx);
+            Ok(Box::new(KeybindsApp::new(&cc.egui_ctx)))
         }),
     )
 }

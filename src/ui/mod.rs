@@ -5,4 +5,4 @@ pub mod table;
 pub mod types;
 pub mod zen;
 
-pub use types::{ColumnVisibility, SortColumn, SortState, Theme};
+pub use types::{SortColumn, SortState, Theme};

@@ -1,73 +1,99 @@
-use super::models::{KeyBindEntry, KeyBindings};
-use std::collections::HashMap;
+use super::models::{BindFlags, KeyBindEntry, KeyBindings};
+use serde::{Deserialize, Deserializer, de};
 
-/// Parse the output text from hyprctl binds
-pub fn parse_binds_output(output: &str) -> KeyBindings {
-    let mut keybindings = KeyBindings::new();
-    let blocks: Vec<&str> = output.split("\n\n").collect();
-
-    for block in blocks {
-        if block.trim().is_empty() {
-            continue;
-        }
-
-        if let Some(entry) = parse_bind_block(block) {
-            keybindings.add_entry(entry);
-        }
-    }
-
-    keybindings
+#[derive(Deserialize)]
+struct RawBind {
+    modmask: u32,
+    key: String,
+    dispatcher: String,
+    #[serde(default)]
+    arg: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    keycode: u32,
+    #[serde(default)]
+    submap: String,
+    #[serde(default, deserialize_with = "bool_or_string")]
+    submap_universal: bool,
+    #[serde(flatten)]
+    flags: BindFlags,
 }
 
-/// Parse a single bind block
-fn parse_bind_block(block: &str) -> Option<KeyBindEntry> {
-    let mut fields = HashMap::new();
-
-    for line in block.lines() {
-        let line = line.trim();
-        if let Some(colon_pos) = line.find(':') {
-            let key = line[..colon_pos].trim();
-            let value = line[colon_pos + 1..].trim();
-            fields.insert(key, value);
-        }
+// Hyprland 0.57 can emit a quoted boolean for submap_universal.
+fn bool_or_string<'de, D: Deserializer<'de>>(input: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Bool(bool),
+        Text(String),
     }
-
-    let modmask = fields.get("modmask")?.parse::<u32>().ok()?;
-    let key = fields.get("key")?.to_string();
-    let dispatcher = fields.get("dispatcher")?.to_string();
-    let arg = fields.get("arg").unwrap_or(&"").to_string();
-    let description = fields.get("description").unwrap_or(&"").to_string();
-
-    let modifiers = modmask_to_string(modmask);
-    let command = if arg.is_empty() {
-        dispatcher
-    } else {
-        format!("{dispatcher} {arg}")
-    };
-
-    Some(KeyBindEntry::new(modifiers, key, command, description))
+    match Value::deserialize(input)? {
+        Value::Bool(b) => Ok(b),
+        Value::Text(s) => s.parse().map_err(de::Error::custom),
+    }
 }
 
-/// Convert modmask (bitmask) to human-readable string
-fn modmask_to_string(modmask: u32) -> String {
-    let mut mods = Vec::new();
+// XKB core modifier masks in keycap display order.
+const MODIFIERS: [(u32, &str); 8] = [
+    (1 << 6, "SUPER"),
+    (1 << 3, "ALT"),
+    (1 << 2, "CTRL"),
+    (1 << 0, "SHIFT"),
+    (1 << 1, "CAPS"),
+    (1 << 4, "MOD2"),
+    (1 << 5, "MOD3"),
+    (1 << 7, "MOD5"),
+];
 
-    if modmask & 0x40 != 0 {
-        mods.push("SUPER");
+impl From<RawBind> for KeyBindEntry {
+    fn from(raw: RawBind) -> Self {
+        let mut modifiers = String::new();
+        for (mask, name) in MODIFIERS {
+            if raw.modmask & mask != 0 {
+                if !modifiers.is_empty() {
+                    modifiers.push('+');
+                }
+                modifiers.push_str(name);
+            }
+        }
+        let mut command = raw.dispatcher;
+        if !raw.arg.is_empty() {
+            if !command.is_empty() {
+                command.push(' ');
+            }
+            command.push_str(&raw.arg);
+        }
+        let key = if !raw.key.is_empty() {
+            raw.key
+        } else if raw.flags.catch_all {
+            "catchall".into()
+        } else {
+            format!("code:{}", raw.keycode)
+        };
+        Self {
+            modifiers,
+            key,
+            keycode: raw.keycode,
+            command,
+            description: raw.description,
+            submap: raw.submap,
+            submap_universal: raw.submap_universal,
+            flags: raw.flags,
+        }
     }
-    if modmask & 0x08 != 0 {
-        mods.push("ALT");
-    }
-    if modmask & 0x04 != 0 {
-        mods.push("CTRL");
-    }
-    if modmask & 0x01 != 0 {
-        mods.push("SHIFT");
-    }
+}
 
-    if mods.is_empty() {
-        String::new()
-    } else {
-        mods.join("+")
+pub fn parse_binds_output(output: &str) -> Result<KeyBindings, serde_json::Error> {
+    let binds: Vec<RawBind> = serde_json::from_str(output)?;
+    Ok(KeyBindings {
+        entries: binds.into_iter().map(Into::into).collect(),
+    })
+}
+
+pub fn submap_name(name: &str) -> &str {
+    match name.trim() {
+        "default" => "",
+        other => other,
     }
 }

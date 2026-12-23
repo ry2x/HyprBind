@@ -1,101 +1,101 @@
+use crate::{
+    config,
+    hyprland::{self, KeyBindEntry},
+};
 use clap::Parser;
-use std::process;
+use std::io::{self, Write};
 
-/// A GUI to display Hyprland keybindings
-// Allow this to avoid make another struct
+/// Display Hyprland keybindings
+#[derive(Debug, Parser)]
+#[command(name = "HyprBind", version)]
+// Each boolean corresponds to a separate CLI flag.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Parser)]
-#[command(name = "HyprBind")]
-#[command(version, about, long_about = None)]
 pub struct Cli {
-    /// Write default CSS theme file
-    #[arg(long)]
-    pub write_default_css: bool,
+    /// Write the default CSS theme file
+    #[arg(long, conflicts_with = "output")]
+    write_default_css: bool,
 
-    /// Overwrite existing CSS file (use with --write-default-css)
-    #[arg(long, requires = "write_default_css")]
-    pub force: bool,
+    /// Overwrite an existing CSS file with --write-default-css
+    #[arg(long, requires = "write_default_css", conflicts_with = "output")]
+    force: bool,
 
-    /// Output keybindings as JSON
-    #[arg(short, long)]
-    pub json: bool,
+    /// Print keybindings as JSON
+    #[arg(short, long, group = "output")]
+    json: bool,
 
-    /// Output keybindings in dmenu-compatible format
-    #[arg(short, long)]
-    pub dmenu: bool,
+    /// Print one plain-text line per binding for dmenu
+    #[arg(short, long, group = "output")]
+    dmenu: bool,
+
+    /// Filter --json or --dmenu by NAME (use "default" for global bindings), including universal ones
+    #[arg(
+        long,
+        value_name = "NAME",
+        requires = "output",
+        conflicts_with = "write_default_css"
+    )]
+    submap: Option<String>,
 }
 
-pub enum CliAction {
-    RunGui,
-    WriteDefaultCss { force: bool },
-    OutputJson,
-    OutputDmenu,
-}
-
-pub fn parse_args() -> CliAction {
-    let cli = Cli::parse();
-
-    if cli.write_default_css {
-        return CliAction::WriteDefaultCss { force: cli.force };
-    }
-    if cli.json {
-        return CliAction::OutputJson;
-    }
-    if cli.dmenu {
-        return CliAction::OutputDmenu;
+impl Cli {
+    pub const fn run_gui(&self) -> bool {
+        !(self.write_default_css || self.json || self.dmenu)
     }
 
-    CliAction::RunGui
-}
-
-pub fn handle_write_css(force: bool) {
-    match crate::ui::styling::css::write_default_css(force) {
-        Ok(path) => {
-            let msg = if force {
-                format!(
-                    "Default CSS written (overwritten) to {}",
-                    path.to_string_lossy()
-                )
-            } else {
-                format!("Default CSS written to {}", path.to_string_lossy())
-            };
-            println!("{msg}");
+    pub fn run(&self) -> Result<(), String> {
+        if self.write_default_css {
+            let path = config::write_default_css(self.force)?;
+            println!("Default CSS written to {}", path.display());
+            return Ok(());
         }
-        Err(e) => {
-            eprintln!("{e}");
-            process::exit(1);
+        let mut bindings = hyprland::load_bindings()?;
+        if let Some(name) = &self.submap {
+            bindings
+                .entries
+                .retain(|e| e.applies_to(hyprland::submap_name(name)));
         }
-    }
-}
-
-pub fn handle_json_output() {
-    match crate::hyprland::fetch_hyprctl_binds() {
-        Ok(raw_output) => {
-            let kb = crate::hyprland::parse_binds_output(&raw_output);
-            match kb.to_json() {
-                Ok(s) => println!("{s}"),
-                Err(e) => {
-                    eprintln!("Failed to serialize JSON: {e}");
-                    process::exit(1);
+        self.write_bindings(&bindings, io::stdout().lock())
+            .or_else(|e| {
+                if e.kind() == io::ErrorKind::BrokenPipe {
+                    Ok(())
+                } else {
+                    Err(e.to_string())
                 }
+            })
+    }
+
+    fn write_bindings(
+        &self,
+        bindings: &hyprland::KeyBindings,
+        mut out: impl Write,
+    ) -> io::Result<()> {
+        if self.json {
+            serde_json::to_writer_pretty(&mut out, bindings)?;
+            writeln!(out)?;
+        } else {
+            for entry in &bindings.entries {
+                writeln!(out, "{}", dmenu_line(entry))?;
             }
         }
-        Err(e) => {
-            eprintln!("Failed to load keybindings: {e}");
-            process::exit(1);
-        }
+        Ok(())
     }
 }
 
-pub fn handle_dmenu_output() {
-    match crate::hyprland::fetch_hyprctl_binds() {
-        Ok(raw_output) => {
-            let kb = crate::hyprland::parse_binds_output(&raw_output);
-            println!("{}", kb.to_dmenu());
-        }
-        Err(e) => {
-            eprintln!("Failed to load keybindings: {e}");
-            process::exit(1);
-        }
+pub fn dmenu_line(entry: &KeyBindEntry) -> String {
+    let prefix = if entry.submap.is_empty() && !entry.submap_universal {
+        String::new()
+    } else {
+        format!("[{}] ", entry.submap_label())
+    };
+    let mut keys = entry.modifiers.replace('+', " + ");
+    if !keys.is_empty() {
+        keys.push_str(" + ");
     }
+    keys.push_str(&entry.key);
+    let text = if entry.description.is_empty() {
+        &entry.command
+    } else {
+        &entry.description
+    };
+    format!("{prefix}{keys} : {text}").replace(['\n', '\r'], " ")
 }

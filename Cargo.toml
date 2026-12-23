@@ -2,7 +2,7 @@
 name = "HyprBind"
 version = "0.1.4"
 edition = "2024"
-license = "MIT AND OFL-1.1"
+license = "MIT AND ISC"
 authors = ["Ry2X <45420571+ry2x@users.noreply.github.com>"]
 description = "A GUI to display Hyprland keybindings"
 repository = "https://github.com/ry2x/HyprBind"
@@ -20,6 +20,7 @@ exclude = [
 ]
 
 [dependencies]
+ab_glyph = "0.2.33"
 eframe = { version = "0.33.0", default-features = false, features = [
   "glow",
   "wayland",
@@ -27,7 +28,7 @@ eframe = { version = "0.33.0", default-features = false, features = [
 ] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 egui = { version = "0.33.0", default-features = false }
-egui_extras = { version = "0.33.0", default-features = false }
+egui_extras = { version = "0.33.0", default-features = false, features = ["svg"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0.149", default-features = false, features = [
   "std",

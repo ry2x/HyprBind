@@ -1,0 +1,4 @@
+[
+  {"modmask": 64, "key": "Q", "dispatcher": "killactive"},
+  {"modmask": "oops", "key": "W", "dispatcher": "exec"}
+]

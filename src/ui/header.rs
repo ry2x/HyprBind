@@ -1,3 +1,4 @@
+use super::styling::icons::Icon;
 use eframe::egui;
 
 fn render_gradient_text(ui: &mut egui::Ui, text: &str, font_size: f32) {
@@ -48,9 +49,9 @@ fn render_gradient_text(ui: &mut egui::Ui, text: &str, font_size: f32) {
 pub fn render_header(
     ui: &mut egui::Ui,
     show_options_window: &mut bool,
-    error_message: Option<&String>,
     logo_texture: Option<&egui::TextureHandle>,
-) {
+) -> bool {
+    let mut reload = false;
     // Modern header with background
     let header_rect =
         egui::Rect::from_min_size(ui.min_rect().min, egui::vec2(ui.available_width(), 120.0));
@@ -90,70 +91,194 @@ pub fn render_header(
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(20.0);
-            let options_button = egui::Button::new(egui::RichText::new("").size(18.0))
-                .fill(egui::Color32::TRANSPARENT)
-                .stroke(egui::Stroke::NONE);
-            if ui.add(options_button).on_hover_text("Options").clicked() {
+            let color = ui.visuals().text_color();
+            if ui
+                .add(egui::Button::image(Icon::Settings.image(color, 18.0)).frame(false))
+                .on_hover_text("Options")
+                .clicked()
+            {
                 *show_options_window = !*show_options_window;
             }
+            reload = ui
+                .add(egui::Button::image(Icon::Reload.image(color, 18.0)).frame(false))
+                .on_hover_text("Reload bindings (F5)")
+                .clicked();
         });
     });
-
     ui.add_space(12.0);
-
-    // Display error message if any
-    if let Some(error) = error_message {
-        ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            ui.colored_label(egui::Color32::RED, format!("⚠ {error}"));
-        });
-        ui.add_space(8.0);
-    }
+    reload
 }
 
-pub fn render_search_bar(ui: &mut egui::Ui, search_query: &mut String) {
+const FIELD_HEIGHT: f32 = 34.0;
+const FIELD_GAP: f32 = 10.0;
+
+fn search_field(ui: &mut egui::Ui, query: &mut String, width: f32) -> bool {
+    let margin = egui::Margin::symmetric(34, 0);
+    let visuals = ui.visuals();
+    let text = visuals.strong_text_color();
+    let background = visuals
+        .panel_fill
+        .lerp_to_gamma(visuals.extreme_bg_color, 0.8);
+    let hint = text.lerp_to_gamma(background, 0.32);
+    ui.visuals_mut().widgets.inactive.bg_stroke =
+        egui::Stroke::new(1.0_f32, background.lerp_to_gamma(text, 0.22));
+    let search_bar = egui::TextEdit::singleline(query)
+        .id(egui::Id::new("search_bar"))
+        .hint_text(egui::RichText::new("Search keybinds... ( / )").color(hint))
+        .text_color(text)
+        .background_color(background)
+        .margin(margin)
+        .vertical_align(egui::Align::Center)
+        .min_size(egui::vec2(0.0, FIELD_HEIGHT))
+        .desired_width((width - margin.sum().x).max(0.0));
+    let response = ui.add(search_bar);
+    let inset = egui::vec2(f32::from(margin.left) * 0.5, 0.0);
+    let center = response.rect.left_center() + inset;
+    Icon::Search.image(hint, 16.0).paint_at(
+        ui,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(16.0)),
+    );
+
+    if !query.is_empty() {
+        let center = response.rect.right_center() - inset;
+        let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(26.0));
+        let clear = egui::Button::image(Icon::Clear.image(text, 14.0)).frame(false);
+        if ui
+            .place(rect, clear)
+            .on_hover_text("Clear search")
+            .clicked()
+        {
+            query.clear();
+            response.request_focus();
+            return true;
+        }
+    }
+    response.changed()
+}
+
+fn submap_picker(
+    ui: &mut egui::Ui,
+    names: &[String],
+    selected: &mut Option<String>,
+    width: f32,
+) -> bool {
+    let label = match selected.as_deref() {
+        None => "All submaps",
+        Some("") => "Default",
+        Some(name) => name,
+    };
+    let visuals = ui.visuals_mut();
+    let accent = visuals.hyperlink_color;
+    let text = visuals.strong_text_color();
+    let tint = if selected.is_some() { 0.30 } else { 0.16 };
+    let widgets = &mut visuals.widgets;
+    for (widget, weight) in [
+        (&mut widgets.inactive, tint),
+        (&mut widgets.hovered, tint + 0.08),
+        (&mut widgets.active, tint + 0.12),
+        (&mut widgets.open, tint + 0.12),
+    ] {
+        widget.weak_bg_fill = visuals.panel_fill.lerp_to_gamma(accent, weight);
+        widget.bg_stroke = egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.65));
+        widget.fg_stroke.color = text;
+    }
+    ui.spacing_mut().button_padding = egui::vec2(12.0, 0.0);
+    let mut changed = false;
+    egui::ComboBox::from_id_salt("submap")
+        .width(width)
+        .truncate()
+        .selected_text(label)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(selected.is_none(), "All submaps")
+                .clicked()
+            {
+                *selected = None;
+                changed = true;
+            }
+            for name in std::iter::once("").chain(names.iter().map(String::as_str)) {
+                let label = if name.is_empty() { "Default" } else { name };
+                if ui
+                    .selectable_label(selected.as_deref() == Some(name), label)
+                    .clicked()
+                {
+                    *selected = Some(name.to_owned());
+                    changed = true;
+                }
+            }
+        });
+    changed
+}
+
+pub fn render_search_bar(
+    ui: &mut egui::Ui,
+    query: &mut String,
+    names: &[String],
+    selected: &mut Option<String>,
+) -> bool {
+    let width = (ui.available_width() - 40.0).max(0.0);
+    let picker_width = (width * 0.35).clamp(110.0, 164.0);
+    let stacked = !names.is_empty() && width < picker_width + FIELD_GAP + 160.0;
+    let search_width = if names.is_empty() || stacked {
+        width
+    } else {
+        width - picker_width - FIELD_GAP
+    };
+    let changed = ui
+        .scope(|ui| {
+            ui.spacing_mut().interact_size.y = FIELD_HEIGHT;
+            ui.spacing_mut().item_spacing.x = FIELD_GAP;
+            let widgets = &mut ui.visuals_mut().widgets;
+            for widget in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+                &mut widgets.open,
+            ] {
+                widget.corner_radius = egui::CornerRadius::same(6);
+                widget.expansion = 0.0;
+            }
+            let mut changed = ui
+                .horizontal(|ui| {
+                    ui.add_space(20.0);
+                    let mut changed = search_field(ui, query, search_width);
+                    if !names.is_empty() && !stacked {
+                        changed |= submap_picker(ui, names, selected, picker_width);
+                    }
+                    changed
+                })
+                .inner;
+            if stacked {
+                changed |= ui
+                    .horizontal(|ui| {
+                        ui.add_space(20.0);
+                        submap_picker(ui, names, selected, width)
+                    })
+                    .inner;
+            }
+            changed
+        })
+        .inner;
+    ui.add_space(12.0);
+    changed
+}
+
+pub fn render_stats_bar(ui: &mut egui::Ui, total: usize, showing: usize, active: Option<&str>) {
     ui.horizontal(|ui| {
         ui.add_space(20.0);
-
-        // Search icon and input
-        ui.label(egui::RichText::new("").size(16.0).weak());
-        ui.add_space(5.0);
-
-        let search_bar = egui::TextEdit::singleline(search_query)
-            .id(egui::Id::new("search_bar"))
-            .hint_text("\u{e68f}  Search keybinds... ( / )")
-            .desired_width(ui.available_width() - 140.0);
-        ui.add(search_bar);
-
-        ui.add_space(1.0);
-
-        let clear_button = egui::Button::new(egui::RichText::new("\u{eabf} ").size(13.0))
-            .fill(ui.visuals().widgets.inactive.weak_bg_fill)
-            .stroke(ui.visuals().widgets.inactive.bg_stroke);
-        if ui.add(clear_button).clicked() {
-            search_query.clear();
+        let color = ui.visuals().hyperlink_color;
+        ui.add(Icon::List.image(color, 14.0));
+        ui.label(format!("Total: {total}"));
+        ui.add_space(10.0);
+        ui.add(Icon::Eye.image(color, 14.0));
+        ui.label(format!("Showing: {showing}"));
+        if let Some(name) = active {
+            ui.add_space(10.0);
+            ui.add(Icon::Submap.image(color, 14.0));
+            let name = if name.is_empty() { "Default" } else { name };
+            ui.label(format!("Active: {name}"));
         }
     });
-
-    ui.add_space(12.0);
-}
-
-pub fn render_stats_bar(ui: &mut egui::Ui, total: usize, showing: usize) {
-    ui.horizontal(|ui| {
-        ui.add_space(20.0);
-        ui.label(
-            egui::RichText::new(format!(" Total: {total}"))
-                .weak()
-                .size(12.0),
-        );
-        ui.add_space(10.0);
-        ui.label(
-            egui::RichText::new(format!(" Showing: {showing}"))
-                .weak()
-                .size(12.0),
-        );
-    });
     ui.add_space(8.0);
-
     ui.separator();
 }

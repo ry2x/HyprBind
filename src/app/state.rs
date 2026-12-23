@@ -1,79 +1,111 @@
-use crate::config::UserConfig;
-use crate::hyprland::{KeyBindings, SearchOptions, fetch_hyprctl_binds, parse_binds_output};
-use crate::ui::{ColumnVisibility, SortColumn, SortState, Theme};
-use eframe::egui;
-
-#[allow(clippy::struct_excessive_bools)]
-#[derive(Default)]
-pub struct AppFlags {
-    pub show_options_window: bool,
-    pub zen_mode: bool,
-    pub show_zen_info_modal: bool,
-    pub export_request: bool,
-}
+use super::sorting;
+use crate::{
+    config::{self, UserConfig},
+    hyprland::{self, KeyBindings},
+    ui::{SortColumn, SortState},
+};
 
 pub struct AppState {
+    pub config: UserConfig,
+    pub config_error: Option<String>,
     pub keybindings: KeyBindings,
+    pub load_error: Option<String>,
     pub search_query: String,
-    pub error_message: Option<String>,
-    pub search_options: SearchOptions,
+    pub submaps: Vec<String>,
+    pub active: Option<String>,
+    pub submap: Option<String>,
     pub sort_column: SortColumn,
     pub sort_state: SortState,
-    pub flags: AppFlags,
-    pub theme: Theme,
-    pub column_visibility: ColumnVisibility,
-    pub logo_texture: Option<egui::TextureHandle>,
+    pub rows: Vec<usize>,
     pub selected_row: Option<usize>,
-    pub export_modal_path: Option<String>,
-    pub last_css_mtime: Option<std::time::SystemTime>,
+    pub show_options_window: bool,
+    pub show_zen_info_modal: bool,
+    pub export_result: Option<Result<String, String>>,
 }
 
 impl AppState {
     pub fn new() -> Self {
-        let (keybindings, error_message) = match fetch_hyprctl_binds() {
-            Ok(raw_output) => (parse_binds_output(&raw_output), None),
+        let (config, config_error) = match config::load() {
+            Ok(cfg) => (cfg, None),
             Err(e) => (
-                KeyBindings::new(),
-                Some(format!("Failed to load keybindings: {e}")),
+                UserConfig::default(),
+                Some(format!(
+                    "Could not load config.json ({e}). Autosave disabled."
+                )),
             ),
         };
-
         let mut state = Self {
-            keybindings,
+            config,
+            config_error,
+            keybindings: KeyBindings::default(),
+            load_error: None,
             search_query: String::new(),
-            error_message,
-            search_options: SearchOptions::default(),
+            submaps: Vec::new(),
+            active: None,
+            submap: None,
             sort_column: SortColumn::Keybind,
             sort_state: SortState::None,
-            flags: AppFlags::default(),
-            theme: Theme::Dark,
-            column_visibility: ColumnVisibility::default(),
-            logo_texture: None,
+            rows: Vec::new(),
             selected_row: None,
-            export_modal_path: None,
-            last_css_mtime: None,
+            show_options_window: false,
+            show_zen_info_modal: false,
+            export_result: None,
         };
-
-        state.load_config();
+        state.reload();
         state
     }
 
-    fn load_config(&mut self) {
-        if let Some(cfg) = crate::config::load() {
-            self.theme = cfg.theme;
-            self.column_visibility = cfg.column_visibility;
-            self.search_options = cfg.search_options;
-            self.flags.zen_mode = cfg.zen_mode;
+    pub fn reload(&mut self) {
+        match hyprland::load_bindings() {
+            Ok(bindings) => self.keybindings = bindings,
+            Err(e) => {
+                self.load_error = Some(format!("Failed to load keybindings: {e}"));
+                return;
+            }
         }
+        self.load_error = None;
+        self.submaps = self
+            .keybindings
+            .entries
+            .iter()
+            .filter(|e| !e.submap.is_empty())
+            .map(|e| e.submap.clone())
+            .collect();
+        self.submaps.sort();
+        self.submaps.dedup();
+        if self.submap.as_ref().is_some_and(|s| {
+            self.submaps.is_empty() || (!s.is_empty() && !self.submaps.contains(s))
+        }) {
+            self.submap = None;
+        }
+        self.active = hyprland::source::fetch_submap()
+            .ok()
+            .map(|s| hyprland::submap_name(&s).to_owned());
+        self.refresh_rows();
     }
 
-    pub fn save_config(&self) {
-        let cfg = UserConfig {
-            theme: self.theme,
-            column_visibility: self.column_visibility.clone(),
-            search_options: self.search_options.clone(),
-            zen_mode: self.flags.zen_mode,
-        };
-        let _ = crate::config::save(&cfg);
+    pub fn refresh_rows(&mut self) {
+        let mut options = self.config.search_options;
+        options.submap &= !self.submaps.is_empty();
+        self.rows = sorting::filter_and_sort(
+            &self.keybindings.entries,
+            &self.search_query,
+            options,
+            self.submap.as_deref(),
+            self.active.as_deref(),
+            self.sort_column,
+            self.sort_state,
+        );
+        self.selected_row = None;
+    }
+
+    pub fn save_config(&mut self) {
+        if self.config_error.is_none()
+            && let Err(e) = config::save(&self.config)
+        {
+            self.config_error = Some(format!(
+                "Could not save config.json ({e}). Autosave disabled."
+            ));
+        }
     }
 }

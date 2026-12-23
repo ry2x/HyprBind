@@ -7,8 +7,8 @@ pkgrel=1
 pkgdesc='A GUI to display Hyprland keybindings'
 arch=('x86_64' 'aarch64')
 url='https://github.com/ry2x/HyprBind'
-license=('MIT' 'OFL-1.1')
-depends=('hyprland' 'libxkbcommon' 'wayland' 'libglvnd')
+license=('MIT' 'ISC')
+depends=('hyprland' 'libxkbcommon' 'wayland' 'libglvnd' 'fontconfig')
 makedepends=('cargo' 'git' 'pkgconf')
 source=("$pkgname::git+file://$PWD")
 #source=("$pkgname::git+https://github.com/ry2x/HyprBind.git#branch=feat/improve-PKGBUILD-and-Cargo.toml")
@@ -35,5 +35,6 @@ package() {
   install -Dm644 "hyprbind.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
 
   install -Dm644 "LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
-  install -Dm644 "LICENSE-OFL" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-OFL-1.1"
+  install -Dm644 "LICENSE-LUCIDE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-LUCIDE"
+  install -Dm644 "LICENSE-TABLER" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-TABLER"
 }

@@ -1,160 +1,148 @@
 # HyprBind – Hyprland Keybind Viewer
 
-![HyprBind hero](docs/images/logo_hyprbind_bg.png)
+![HyprBind logo](docs/images/logo_hyprbind_bg.png)
 
-A fast, minimal GUI to view Hyprland keybinds parsed from `hyprctl binds`. Built with Rust + eframe/egui.
+HyprBind lists the keybindings in your running Hyprland session. Search by key,
+description, command or submap, then export the results as JSON or plain text.
 
-## Screenshot
-
-![App screenshot](docs/images/screenshot_hyprbind.png)
+![HyprBind showing keybindings, submaps and descriptions](docs/images/screenshot_hyprbind.png)
 
 ## Requirements
 
-- Linux + Hyprland running
-- `hyprctl` available in PATH
-- Rust toolchain: `cargo` (to build from source)
+- Linux with a running Hyprland session and `hyprctl` in `PATH`. HyprBind reads
+  `hyprctl -j binds` and checks the active submap with `hyprctl submap`.
+- For the GUI, install `fontconfig` (provides `fc-match`) and a system font.
+  Install fonts for the scripts you use, such as Noto Sans CJK for Japanese.
+- Building from source requires stable Rust and Cargo.
 
-## Install / Build
+## Install or build
 
 ```bash
-# Clone
 git clone https://github.com/ry2x/HyprBind.git
 cd HyprBind
-
-# Build & run (debug)
-cargo run
-
-# Build release
-cargo build --release
-
-# for arch linux, this project has PKGBUILD
-makepkg -si
+cargo run --locked
 ```
 
-- For Arch Linux users, you can also download prebuilt package from [releases page](https://github.com/ry2x/HyprBind/releases).
+Build a release binary with `cargo build --release --locked`. Run it with
+`./target/release/HyprBind` or install it with `cargo install --path . --locked`.
+
+On Arch Linux, run `makepkg -si` in the checkout or install a package from
+[Releases](https://github.com/ry2x/HyprBind/releases). The Arch package installs
+`hyprbind`. The Cargo binary is named `HyprBind`. The examples below use the Arch
+name. From the checkout, replace `hyprbind` with `cargo run --quiet --`.
+
+## Inspect keybindings
+
+- Press **/** to focus search. Use the gear button to choose search targets
+  and visible columns independently. **Esc** closes Options.
+- The Windows key icon represents **Super**. Search for `Super` to find these
+  bindings. **Shift** shows an outlined arrow centered on a wide keycap.
+  The **Up** arrow uses a standard-width keycap.
+- Mouse clicks show the pressed button filled in and labeled **Left** or
+  **Right**. An arrow beside the mouse inside the same keycap indicates the
+  scroll direction.
+- Choose **All submaps**, **Default** (global bindings) or a named submap.
+  **Universal** bindings apply in every submap. Without named submaps, the
+  filter and Submap column stay hidden.
+- Press **F5** or click the reload button after changing bindings or switching
+  submaps. In the unsorted All view, bindings active in the current submap
+  appear first.
+- Click a column heading to cycle through ascending, descending and unsorted
+  order. Drag column borders to resize. Hover over an icon to see its key name.
+- Use **Options → Export JSON** to save all loaded bindings in the
+  `exports/` directory next to the config file.
+- Enable **ZEN Mode** in Options to hide the toolbar. Press **Enter** to
+  dismiss the notice and **Z** to leave ZEN mode.
+
+  <details>
+  <summary>👉 What Zen Mode Looks Like</summary>
+
+  ![HyprBind in ZEN mode](docs/images/screenshot_hyprbind_zen.png)
+
+  </details>
+
+## Describe your bindings
+
+In Hyprland 0.55+ Lua configurations, set the
+[`description` bind flag](https://wiki.hypr.land/configuring/core/binds/flags/).
+This is useful when `hyprctl` reports a Lua function or dispatcher ID in place
+of the original command.
+
+```lua
+hl.bind("SUPER + Return", hl.dsp.exec_cmd("kitty"), { description = "Open terminal" })
+hl.bind("SUPER + SHIFT + Q", hl.dsp.window.close(), { description = "Close active window" })
+```
+
+## Command line
 
 ```bash
-# After downloading from releases
-sudo pacman -U hyprbind-<tag>-x86_64.pkg.tar.zst
+hyprbind --help
+hyprbind --json
+hyprbind --json --submap default
+hyprbind --dmenu
+hyprbind --dmenu --submap resize | dmenu -l 20
 ```
 
-## Usage
+Choose one output mode. Both accept `--submap NAME` and include universal
+bindings when filtering.
 
-- Start the app. It will run `hyprctl binds`, parse the output, and show the table.
-- Press `/` to focus the search bar; typing filters in real time.
-- Click column headers to sort (asc/desc/none).
-- Drag column borders to resize.
-- Open Options (gear icon):
-  - Switch theme (Dark/Light)
-  - Choose visible columns and search targets
-  - Enable ZEN mode; a modal appears once. Press `Z` to exit (info modal: Enter to close)
-  - Press ESC to close Options
+- `--json` (`-j`) writes an object with an `entries` array. Each entry includes
+  `modifiers`, `key`, `keycode`, `description`, `command`, `submap`,
+  `submap_universal` and `flags`. An empty submap means Default.
+  Keycode-only bindings appear as `code:28`, for example.
+- `--dmenu` (`-d`) writes one line per binding, such as
+  `[resize] Right : Widen window`. It uses the command when the description
+  is empty. Selecting an entry in dmenu does not execute it.
 
-    <details>
+## Preferences and fonts
 
-    <summary>👉 What Zen Mode Looks Like</summary>
+HyprBind reads `$XDG_CONFIG_HOME/hyprbind/config.json`, falling back to
+`~/.config/hyprbind/config.json`. Options are saved automatically. Omitted
+fields use their defaults. A partial configuration is enough.
 
-    ![Zen Mode screenshot](docs/images/screenshot_hyprbind_zen.png)
-
-    </details>
-
-
-## Add descriptions to your keybinds
-
-> [!NOTE]
-> The documentation for hyprland config is [here](https://wiki.hypr.land/Configuring/Binds/#bind-flags)
-
-Descriptions are taken from `bindd` entries. Example in your Hyprland config:
-
-```ini
-bindd = SUPER, Return, Terminal, exec, kitty # description is "Terminal"
-bindd = SUPER+SHIFT, Q, Kill active window, killactive # description is "Kill active window"
+```json
+{
+  "theme": "Dark",
+  "font": { "family": "JetBrains Mono" },
+  "column_visibility": { "command": true, "submap": true },
+  "search_options": { "command": false, "submap": true },
+  "zen_mode": false
+}
 ```
 
-Plain `bind` also works but `description` will be empty:
+Set `font.family` to a family name or a font file path, then restart HyprBind.
+The default is `sans-serif`. HyprBind uses up to five faces in fontconfig order,
+including the selected face index for TTC collections. A direct file path uses
+the first face followed by system fallbacks. If `fc-match` fails, HyprBind
+tries common Linux font paths. The GUI icons work without a Nerd Font.
+Symbols in your own descriptions still need a font that contains them.
 
-```ini
-bind = SUPER, F, exec, thunar  # description is empty
+## CSS themes
+
+Create `hyprbind-theme.css` next to `config.json` with a separate CLI action.
+
+```bash
+hyprbind --write-default-css
+# Replace an existing file
+hyprbind --write-default-css --force
 ```
 
-## Notes
+The [sample CSS](hyprbind-theme.sample.css) lists the supported variables.
+They override the selected light or dark theme. HyprBind checks for changes
+once a second. **Options → Reload CSS** applies edits immediately.
+Use one variable per line. `@import` is unsupported.
+See the [Matugen template](https://github.com/ry2x/Ryprland-dot/blob/master/matugen/.config/matugen/templates/hyprbind-theme.css)
+for an example.
 
-- In dev builds, you might see a transient "Unaligned" overlay while resizing columns. This is an egui debug hint and does not appear in release builds.
-- For very long keybinds/commands, overflowing text is clipped by the column; hover to see the full command.
+## Technology and licenses
 
-## JSON output
+HyprBind uses Rust, eframe, egui, egui_extras, image, clap and serde.
+The [application icon](assets/icons/hyprbind.png) and
+[SVG icons](assets/icons/) are embedded. Fonts come from your system.
 
-- Print keybinds as JSON and exit:
-
-  ```bash
-  cargo run -- --json
-  ```
-
-  - or after installing:
-
-  ```bash
-  hyprbind --json
-  ```
-
-## dmenu output
-
-- Print keybinds in dmenu-compatible format and exit:
-
-  ```bash
-  cargo run -- --dmenu
-  ```
-
-  - or after installing:
-
-  ```bash
-  hyprbind --dmenu
-  ```
-
-  - Usage with dmenu:
-
-  ```bash
-  hyprbind --dmenu | dmenu -l 20
-  ```
-
-## Config
-
-- Config file: `$XDG_CONFIG_HOME/hyprbind/config.json` (fallback: `~/.config/hyprbind/config.json`)
-- Preferences are saved automatically on change and loaded on startup
-
-## Styling(CSS)
-
-- Dark and Light themes available
-- Custom CSS support (CSS theme will override built-in themes)
-  - CSS path: `$XDG_CONFIG_HOME/hyprbind/hyprbind-theme.css` (fallback: `~/.config/hyprbind/hyprbind-theme.css`)
-  - Generate default CSS:
-
-  ```bash
-  # default
-  hyprbind --write-default-css
-
-  # force overwrite
-  hyprbind --force-write-default-css
-  ```
-
-  - Sample: [`hyprbind-theme.sample.css`](hyprbind-theme.sample.css)
-  - Modify and save the CSS file, the app will auto-reload the CSS: Matugen or pywal etc..
-    - Example matugen templete is here: [template in my dotfile](https://github.com/ry2x/Ryprland-dot/blob/master/matugen/.config/matugen/templates/hyprbind-theme.css)
-
-> [!NOTE]
-> `@import` is NOT supported in hyprbind's css.
-
-## Contributions
-
-**Contributions are welcome! Feel free to open issues or PRs on GitHub**
-
-## Tech
-
-- eframe/egui + egui_extras (TableBuilder)
-- image (embedded logo)
-- nerd_font (embedded Nerd Font data)
-
-## License
-
-SourceCode: MIT
-
-Font: SIL OFL 1.1
+- HyprBind source code is licensed under [MIT](LICENSE-MIT).
+- [Lucide](https://lucide.dev/) icons from `lucide-static` 0.562.0 use white
+  strokes for theme tinting. See [ISC and MIT notices](LICENSE-LUCIDE)
+  for Lucide and Feather contributors.
+- The Super key uses [Tabler's Windows icon](https://tabler.io/icons/icon/brand-windows)
+  with a white fill for theme tinting. See the [Tabler MIT license](LICENSE-TABLER).
