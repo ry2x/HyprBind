@@ -5,6 +5,7 @@ pub enum SortColumn {
     Keybind,
     Description,
     Command,
+    Submap,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
@@ -14,17 +15,22 @@ pub enum SortState {
     None,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Default, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
 pub enum Theme {
+    #[default]
     Dark,
     Light,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+// Columns can be toggled independently.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ColumnVisibility {
     pub keybind: bool,
     pub description: bool,
     pub command: bool,
+    pub submap: bool,
 }
 
 impl Default for ColumnVisibility {
@@ -33,6 +39,7 @@ impl Default for ColumnVisibility {
             keybind: true,
             description: true,
             command: false,
+            submap: true,
         }
     }
 }

@@ -1,12 +1,14 @@
-use crate::ui::styling::icons::get_icon;
 use serde::{Deserialize, Serialize};
 
-/// Options for searching keybindings
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// Search targets can be enabled independently.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SearchOptions {
     pub keybind: bool,
     pub command: bool,
     pub description: bool,
+    pub submap: bool,
 }
 
 impl Default for SearchOptions {
@@ -15,105 +17,67 @@ impl Default for SearchOptions {
             keybind: true,
             command: true,
             description: true,
+            submap: true,
         }
     }
 }
 
-/// Keybind entry
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// Independent flags reported by hyprctl, including combinations.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BindFlags {
+    pub locked: bool,
+    pub mouse: bool,
+    pub release: bool,
+    pub repeat: bool,
+    #[serde(rename = "longPress")]
+    pub long_press: bool,
+    pub non_consuming: bool,
+    pub auto_consuming: bool,
+    pub has_description: bool,
+    pub catch_all: bool,
+    pub allow_input_capture: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub struct KeyBindEntry {
-    /// Modifier keys (e.g., "SUPER", "SUPER SHIFT")
     pub modifiers: String,
-    /// Key name (e.g., "A", "F", "Return")
     pub key: String,
-    /// Command (e.g., "exec kitty", "killactive")
+    pub keycode: u32,
     pub command: String,
-    /// Description (obtained from bind line comment)
     pub description: String,
+    pub submap: String,
+    pub submap_universal: bool,
+    pub flags: BindFlags,
 }
 
 impl KeyBindEntry {
-    pub const fn new(modifiers: String, key: String, command: String, description: String) -> Self {
-        Self {
-            modifiers,
-            key,
-            command,
-            description,
+    pub fn submap_label(&self) -> &str {
+        if self.submap_universal {
+            "Universal"
+        } else if self.submap.is_empty() {
+            "Default"
+        } else {
+            &self.submap
         }
     }
 
-    /// Check if this entry matches the search query
-    pub fn matches(&self, query: &str, options: &SearchOptions) -> bool {
-        let query_lower = query.to_lowercase();
-        let keybind_match = options.keybind
-            && (self.modifiers.to_lowercase().contains(&query_lower)
-                || self.key.to_lowercase().contains(&query_lower));
-        let command_match = options.command && self.command.to_lowercase().contains(&query_lower);
-        let description_match =
-            options.description && self.description.to_lowercase().contains(&query_lower);
+    pub fn applies_to(&self, submap: &str) -> bool {
+        self.submap_universal || self.submap == submap
+    }
 
-        keybind_match || command_match || description_match
+    pub fn matches(&self, lowercase_query: &str, options: SearchOptions) -> bool {
+        let contains = |s: &str| s.to_lowercase().contains(lowercase_query);
+        lowercase_query.is_empty()
+            || (options.keybind && (contains(&self.modifiers) || contains(&self.key)))
+            || (options.command && contains(&self.command))
+            || (options.description && contains(&self.description))
+            || (options.submap && contains(self.submap_label()))
     }
 }
 
-/// Structure to hold parsing results
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct KeyBindings {
-    /// All keybind entries
     pub entries: Vec<KeyBindEntry>,
-}
-
-impl KeyBindings {
-    pub const fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-
-    pub fn add_entry(&mut self, entry: KeyBindEntry) {
-        self.entries.push(entry);
-    }
-
-    /// Export as JSON
-    pub fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
-    }
-
-    /// Export as dmenu-compatible format with NERD FONT icons
-    pub fn to_dmenu(&self) -> String {
-        self.entries
-            .iter()
-            .map(|entry| {
-                // Get icon for each modifier and key then combine by +
-                let keybind = if entry.modifiers.is_empty() {
-                    get_icon(&entry.key)
-                } else {
-                    let modifiers: Vec<&str> = entry.modifiers.split('+').collect();
-                    let modifier_icons: Vec<String> =
-                        modifiers.iter().map(|m| get_icon(m.trim())).collect();
-                    let key_icon = get_icon(&entry.key);
-                    format!("{} + {}", modifier_icons.join(" + "), key_icon)
-                };
-
-                // Get display text: description if available, otherwise command
-                let display_text = if !entry.description.is_empty() {
-                    entry.description.clone()
-                } else if !entry.command.is_empty() {
-                    entry.command.clone()
-                } else {
-                    String::new()
-                };
-
-                // Output line "keybind : display_text"
-                format!("{keybind} : {display_text}")
-            })
-            .collect::<Vec<String>>()
-            .join("\n")
-    }
-}
-
-impl Default for KeyBindings {
-    fn default() -> Self {
-        Self::new()
-    }
 }

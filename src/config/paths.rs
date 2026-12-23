@@ -15,3 +15,7 @@ pub fn export_dir() -> PathBuf {
 pub(super) fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }
+
+pub fn css_path() -> PathBuf {
+    config_dir().join("hyprbind-theme.css")
+}

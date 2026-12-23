@@ -19,8 +19,9 @@ pub fn render_zen_info_modal(
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(10.0);
+                ui.add(super::styling::icons::Icon::Eye.image(ui.visuals().hyperlink_color, 22.0));
                 ui.label(
-                    egui::RichText::new("\u{f06e} ZEN Mode Activated")
+                    egui::RichText::new("ZEN Mode Activated")
                         .size(18.0)
                         .strong(),
                 );
@@ -37,11 +38,4 @@ pub fn render_zen_info_modal(
                 ui.add_space(10.0);
             });
         });
-}
-
-pub fn handle_zen_keyboard_shortcuts(ctx: &egui::Context, zen_mode: &mut bool) {
-    // Z key to exit ZEN mode
-    if *zen_mode && ctx.input(|i| i.key_pressed(egui::Key::Z)) {
-        *zen_mode = false;
-    }
 }

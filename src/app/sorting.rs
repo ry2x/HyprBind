@@ -1,57 +1,47 @@
 use crate::hyprland::{KeyBindEntry, SearchOptions};
 use crate::ui::{SortColumn, SortState};
-use std::cmp::Ordering;
 
 pub fn filter_and_sort(
     entries: &[KeyBindEntry],
     search_query: &str,
-    search_options: &SearchOptions,
+    search_options: SearchOptions,
+    submap: Option<&str>,
+    active: Option<&str>,
     sort_column: SortColumn,
     sort_state: SortState,
-) -> Vec<KeyBindEntry> {
-    let mut filtered: Vec<_> = entries
-        .iter()
-        .filter(|e| matches_search(e, search_query, search_options))
-        .cloned()
+) -> Vec<usize> {
+    let query = search_query.to_lowercase();
+    let mut rows: Vec<_> = (0..entries.len())
+        .filter(|&i| {
+            let entry = &entries[i];
+            submap.is_none_or(|name| entry.applies_to(name))
+                && entry.matches(&query, search_options)
+        })
         .collect();
 
-    if sort_state != SortState::None {
-        apply_sort(&mut filtered, sort_column);
-        if sort_state == SortState::Descending {
-            filtered.reverse();
+    if sort_state == SortState::None {
+        if submap.is_none()
+            && let Some(name) = active
+        {
+            rows.sort_by_key(|&i| !entries[i].applies_to(name));
         }
+    } else {
+        rows.sort_by(|&i, &j| {
+            let (a, b) = (&entries[i], &entries[j]);
+            let order = match sort_column {
+                SortColumn::Description => a.description.cmp(&b.description),
+                SortColumn::Keybind => (&a.modifiers, &a.key).cmp(&(&b.modifiers, &b.key)),
+                SortColumn::Command => a.command.cmp(&b.command),
+                SortColumn::Submap => a.submap_label().cmp(b.submap_label()),
+            };
+            if sort_state == SortState::Descending {
+                order.reverse()
+            } else {
+                order
+            }
+        });
     }
-
-    filtered
-}
-
-fn matches_search(entry: &KeyBindEntry, query: &str, options: &SearchOptions) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-
-    entry.matches(query, options)
-}
-
-fn apply_sort(entries: &mut [KeyBindEntry], sort_column: SortColumn) {
-    match sort_column {
-        SortColumn::Description => {
-            entries.sort_by(|a, b| a.description.cmp(&b.description));
-        }
-        SortColumn::Keybind => {
-            entries.sort_by(|a, b| {
-                let mod_cmp = a.modifiers.cmp(&b.modifiers);
-                if mod_cmp == Ordering::Equal {
-                    a.key.cmp(&b.key)
-                } else {
-                    mod_cmp
-                }
-            });
-        }
-        SortColumn::Command => {
-            entries.sort_by(|a, b| a.command.cmp(&b.command));
-        }
-    }
+    rows
 }
 
 pub fn next_sort_state(

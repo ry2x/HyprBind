@@ -1,13 +1,11 @@
 use eframe::egui;
-use std::fs;
-use std::path::PathBuf;
-
-const DEFAULT_RADIUS: u8 = 6;
-const DEFAULT_SPACING: i8 = 6;
 
 fn parse_hex_color(hex: &str) -> Option<egui::Color32> {
     let s = hex.trim();
     let hex = s.strip_prefix('#').unwrap_or(s);
+    if !hex.is_ascii() {
+        return None;
+    }
     let (red, green, blue, alpha) = match hex.len() {
         6 => {
             let red = u8::from_str_radix(&hex[0..2], 16).ok()?;
@@ -46,47 +44,19 @@ fn parse_spacing(s: &str) -> Option<i8> {
 }
 
 fn extract_vars(contents: &str) -> std::collections::HashMap<String, String> {
-    let mut map = std::collections::HashMap::new();
-    for line in contents.lines() {
-        let line = line.trim();
-        if line.starts_with("--")
-            && let Some(colon) = line.find(':')
-        {
-            let key = &line[..colon].trim();
-            let mut value = &line[colon + 1..];
-            if let Some(semi) = value.find(';') {
-                value = &value[..semi];
-            }
-            map.insert(
-                key.trim().trim_start_matches('-').to_string(),
-                value.trim().to_string(),
-            );
-        }
-        // Also handle lines within :root { ... }
-        if let Some(start) = line.find("--") {
-            let rest = &line[start..];
-            if let Some(colon) = rest.find(':') {
-                let key = &rest[..colon].trim();
-                let mut value = &rest[colon + 1..];
-                if let Some(semi) = value.find(';') {
-                    value = &value[..semi];
-                }
-                if key.starts_with("--") {
-                    map.insert(
-                        key.trim().trim_start_matches('-').to_string(),
-                        value.trim().to_string(),
-                    );
-                }
-            }
-        }
-    }
-    map
+    contents
+        .lines()
+        .filter_map(|line| {
+            let (_, declaration) = line.split_once("--")?;
+            let (name, value) = declaration.split_once(':')?;
+            let value = value.split_once(';').map_or(value, |(v, _)| v);
+            Some((name.trim().to_owned(), value.trim().to_owned()))
+        })
+        .collect()
 }
 
-pub fn apply_from_path(ctx: &egui::Context, path: &str) -> Result<(), String> {
-    let contents = fs::read_to_string(path).map_err(|e| format!("Failed to read CSS: {e}"))?;
-    let vars = extract_vars(&contents);
-
+pub fn apply(style: &mut egui::Style, contents: &str) {
+    let vars = extract_vars(contents);
     // Expected variables (all optional):
     // bg, fg, panel, accent, stroke, selection, radius, spacing
     let bg = vars.get("bg").and_then(|v| parse_hex_color(v));
@@ -98,7 +68,6 @@ pub fn apply_from_path(ctx: &egui::Context, path: &str) -> Result<(), String> {
     let radius = vars.get("radius").and_then(|v| parse_radius(v));
     let spacing = vars.get("spacing").and_then(|v| parse_spacing(v));
 
-    let mut style = (*ctx.style()).clone();
     let mut visuals = style.visuals.clone();
 
     if let Some(fg) = fg {
@@ -152,59 +121,4 @@ pub fn apply_from_path(ctx: &egui::Context, path: &str) -> Result<(), String> {
         style.spacing.window_margin = egui::Margin::same(sp);
     }
     style.visuals = visuals;
-    ctx.set_style(style);
-
-    Ok(())
-}
-
-pub fn default_css_path() -> PathBuf {
-    // ~/.config/hyprbind/hyprbind-theme.css
-    #[allow(deprecated)]
-    let mut dir = std::env::var("XDG_CONFIG_HOME").map_or_else(
-        |_| {
-            std::env::var("HOME").map_or_else(
-                |_| PathBuf::from(".config"),
-                |home| PathBuf::from(home).join(".config"),
-            )
-        },
-        PathBuf::from,
-    );
-    dir.push("hyprbind");
-    dir.push("hyprbind-theme.css");
-    dir
-}
-
-pub fn apply_default_if_exists(ctx: &egui::Context) {
-    let path = default_css_path();
-    if path.exists() {
-        let _ = apply_from_path(ctx, &path.to_string_lossy());
-    }
-}
-
-pub fn has_custom_theme() -> bool {
-    default_css_path().exists()
-}
-
-pub fn write_default_css(overwrite: bool) -> Result<PathBuf, String> {
-    let dir = crate::config::config_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
-    let path = default_css_path();
-    if path.exists() && !overwrite {
-        return Err(format!(
-            "CSS already exists at {} (use --force-write-default-css to overwrite)",
-            path.to_string_lossy()
-        ));
-    }
-
-    let epoch = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
-    let css = format!(
-        "/* HyprBind default CSS generated at epoch {epoch} */\n:root {{\n  --bg: #0f1117;\n  --fg: #d4d7dc;\n  --panel: #151922;\n  --accent: #7aa2f7;\n  --stroke: #3b4261;\n  --selection: #283457;\n  --radius: {DEFAULT_RADIUS};\n  --spacing: {DEFAULT_SPACING};\n}}\n"
-    );
-
-    fs::write(&path, css).map_err(|e| format!("Failed to write CSS: {e}"))?;
-    Ok(path)
 }

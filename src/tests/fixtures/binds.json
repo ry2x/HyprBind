@@ -1,0 +1,5 @@
+[
+  {"modmask": 65, "key": "Return", "dispatcher": "exec", "arg": "kitty", "description": "Terminal", "has_description": true},
+  {"modmask": 0, "key": "", "keycode": 28, "dispatcher": "resizeactive", "arg": "10 0", "submap": "resize", "repeat": true, "submap_universal": false},
+  {"modmask": 4, "key": "Escape", "dispatcher": "submap", "arg": "reset", "submap_universal": "true", "locked": true, "release": true, "longPress": true}
+]

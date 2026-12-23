@@ -1,116 +1,56 @@
-#[cfg(test)]
-mod config_roundtrip_tests {
-    use crate::config::user::UserConfig;
-    use crate::hyprland::SearchOptions;
-    use crate::ui::types::{ColumnVisibility, Theme};
-    use std::fs;
-    use tempfile::TempDir;
+use crate::{
+    config::user::{self, UserConfig},
+    ui::Theme,
+};
+use std::{fs, io};
 
-    fn setup_temp_config(temp_dir: &TempDir) -> std::path::PathBuf {
-        let config_path = temp_dir.path().join("hyprbind_test.json");
-        config_path
-    }
+#[test]
+fn default_and_custom_roundtrip() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("nested/config.json");
+    let mut cfg = UserConfig::default();
+    assert_eq!(user::load_from(&path)?, cfg);
+    user::save_to(&cfg, &path)?;
+    assert_eq!(user::load_from(&path)?, cfg);
+    cfg.theme = Theme::Light;
+    cfg.column_visibility.command = true;
+    cfg.column_visibility.submap = false;
+    cfg.search_options.description = false;
+    cfg.zen_mode = true;
+    user::save_to(&cfg, &path)?;
+    assert_eq!(user::load_from(&path)?, cfg);
+    Ok(())
+}
 
-    /// Ensures default config can be serialized and deserialized without data loss
-    #[test]
-    fn test_default_roundtrip() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_path = setup_temp_config(&temp_dir);
+#[test]
+fn partial_config_preserves_values_and_fills_nested_defaults() -> serde_json::Result<()> {
+    let cfg: UserConfig = serde_json::from_str(
+        r#"{
+        "theme":"Light", "column_visibility":{"keybind":false},
+        "search_options":{"command":false}, "future_option":42
+    }"#,
+    )?;
+    assert_eq!(cfg.theme, Theme::Light);
+    assert!(!cfg.zen_mode);
+    assert!(cfg.column_visibility.description && cfg.column_visibility.submap);
+    assert!(!cfg.column_visibility.keybind && !cfg.column_visibility.command);
+    assert!(cfg.search_options.keybind && cfg.search_options.submap);
+    assert!(!cfg.search_options.command);
+    assert_eq!(
+        serde_json::from_str::<UserConfig>("{}")?,
+        UserConfig::default()
+    );
+    Ok(())
+}
 
-        let original = UserConfig::default();
-        let json = serde_json::to_string_pretty(&original).unwrap();
-        fs::write(&config_path, json).unwrap();
-
-        let loaded_json = fs::read_to_string(&config_path).unwrap();
-        let loaded: UserConfig = serde_json::from_str(&loaded_json).unwrap();
-
-        assert_eq!(
-            serde_json::to_string(&original).unwrap(),
-            serde_json::to_string(&loaded).unwrap()
-        );
-    }
-
-    /// Validates custom config values survive serialization roundtrip
-    #[test]
-    fn test_custom_config_roundtrip() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_path = setup_temp_config(&temp_dir);
-
-        let original = UserConfig {
-            theme: Theme::Light,
-            column_visibility: ColumnVisibility {
-                keybind: false,
-                command: true,
-                description: false,
-            },
-            search_options: SearchOptions {
-                keybind: true,
-                command: true,
-                description: false,
-            },
-            zen_mode: true,
-        };
-
-        let json = serde_json::to_string_pretty(&original).unwrap();
-        fs::write(&config_path, json).unwrap();
-
-        let loaded_json = fs::read_to_string(&config_path).unwrap();
-        let loaded: UserConfig = serde_json::from_str(&loaded_json).unwrap();
-
-        assert_eq!(
-            serde_json::to_string(&original).unwrap(),
-            serde_json::to_string(&loaded).unwrap()
-        );
-    }
-
-    /// Checks that serialized JSON contains all expected fields
-    #[test]
-    fn test_serialization_format_stability() {
-        let config = UserConfig::default();
-        let json = serde_json::to_string_pretty(&config).unwrap();
-
-        assert!(json.contains("\"theme\""));
-        assert!(json.contains("\"column_visibility\""));
-        assert!(json.contains("\"search_options\""));
-        assert!(json.contains("\"zen_mode\""));
-    }
-
-    /// Verifies default UserConfig values match specification
-    #[test]
-    fn test_default_values() {
-        let config = UserConfig::default();
-        assert!(matches!(config.theme, Theme::Dark));
-        assert!(!config.zen_mode);
-        assert!(config.column_visibility.keybind);
-        assert!(config.column_visibility.description);
-        assert!(!config.column_visibility.command);
-    }
-
-    /// Ensures partial JSON config can be successfully deserialized
-    #[test]
-    fn test_partial_deserialization() {
-        let temp_dir = TempDir::new().unwrap();
-        let config_path = setup_temp_config(&temp_dir);
-
-        let partial_json = r#"{
-            "theme": "Light",
-            "column_visibility": {
-                "keybind": true,
-                "command": true,
-                "description": true
-            },
-            "search_options": {
-                "keybind": true,
-                "command": true,
-                "description": true
-            },
-            "zen_mode": false
-        }"#;
-
-        fs::write(&config_path, partial_json).unwrap();
-        let loaded_json = fs::read_to_string(&config_path).unwrap();
-        let loaded: Result<UserConfig, _> = serde_json::from_str(&loaded_json);
-
-        assert!(loaded.is_ok());
-    }
+#[test]
+fn corrupt_config_is_distinct_from_missing_file() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.json");
+    fs::write(&path, "{")?;
+    assert_eq!(
+        user::load_from(&path).expect_err("malformed JSON").kind(),
+        io::ErrorKind::InvalidData
+    );
+    Ok(())
 }
