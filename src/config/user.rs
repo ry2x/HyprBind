@@ -6,11 +6,18 @@ use std::{fs, io, path::Path};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct FontConfig {
+    pub family: String,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UserConfig {
     pub theme: Theme,
     pub column_visibility: ColumnVisibility,
     pub search_options: SearchOptions,
     pub zen_mode: bool,
+    pub font: FontConfig,
 }
 
 pub fn load() -> io::Result<UserConfig> {

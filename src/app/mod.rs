@@ -1,4 +1,5 @@
 mod export;
+mod fonts;
 pub mod sorting;
 mod state;
 mod theme;
@@ -16,7 +17,7 @@ pub struct KeybindsApp {
 impl KeybindsApp {
     pub fn new(ctx: &egui::Context) -> Self {
         let state = AppState::new();
-        styling::fonts::setup_custom_fonts(ctx);
+        styling::fonts::setup_custom_fonts(ctx, fonts::resolve(&state.config.font.family));
         let logo_texture = styling::load_app_logo_rgba().map(|(rgba, width, height)| {
             let size = [width as usize, height as usize];
             let image = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);

@@ -13,6 +13,7 @@ fn default_and_custom_roundtrip() -> io::Result<()> {
     user::save_to(&cfg, &path)?;
     assert_eq!(user::load_from(&path)?, cfg);
     cfg.theme = Theme::Light;
+    cfg.font.family = "JetBrains Mono".into();
     cfg.column_visibility.command = true;
     cfg.column_visibility.submap = false;
     cfg.search_options.description = false;
@@ -27,11 +28,11 @@ fn partial_config_preserves_values_and_fills_nested_defaults() -> serde_json::Re
     let cfg: UserConfig = serde_json::from_str(
         r#"{
         "theme":"Light", "column_visibility":{"keybind":false},
-        "search_options":{"command":false}, "future_option":42
+        "search_options":{"command":false}, "font":{}, "future_option":42
     }"#,
     )?;
     assert_eq!(cfg.theme, Theme::Light);
-    assert!(!cfg.zen_mode);
+    assert!(!cfg.zen_mode && cfg.font.family.is_empty());
     assert!(cfg.column_visibility.description && cfg.column_visibility.submap);
     assert!(!cfg.column_visibility.keybind && !cfg.column_visibility.command);
     assert!(cfg.search_options.keybind && cfg.search_options.submap);
