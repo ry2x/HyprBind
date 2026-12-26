@@ -112,6 +112,10 @@ pub fn render_header(
 const FIELD_HEIGHT: f32 = 34.0;
 const FIELD_GAP: f32 = 10.0;
 
+pub fn search_bar_id() -> egui::Id {
+    egui::Id::unique("search_bar")
+}
+
 fn search_field(ui: &mut egui::Ui, query: &mut String, width: f32) -> bool {
     let margin = egui::Margin::symmetric(34, 0);
     let visuals = ui.visuals();
@@ -120,18 +124,24 @@ fn search_field(ui: &mut egui::Ui, query: &mut String, width: f32) -> bool {
         .panel_fill
         .lerp_to_gamma(visuals.extreme_bg_color, 0.8);
     let hint = text.lerp_to_gamma(background, 0.32);
-    ui.visuals_mut().widgets.inactive.bg_stroke =
-        egui::Stroke::new(1.0_f32, background.lerp_to_gamma(text, 0.22));
     let search_bar = egui::TextEdit::singleline(query)
-        .id(egui::Id::new("search_bar"))
-        .hint_text(egui::RichText::new("Search keybinds... ( / )").color(hint))
+        .id(search_bar_id())
+        .hint_text("Search keybinds... ( / )")
         .text_color(text)
         .background_color(background)
         .margin(margin)
-        .vertical_align(egui::Align::Center)
+        .align(egui::Align2::LEFT_CENTER)
         .min_size(egui::vec2(0.0, FIELD_HEIGHT))
-        .desired_width((width - margin.sum().x).max(0.0));
-    let response = ui.add(search_bar);
+        .desired_width(width);
+    let response = ui
+        .scope(|ui| {
+            let visuals = ui.visuals_mut();
+            visuals.weak_text_color = Some(hint);
+            visuals.widgets.inactive.bg_stroke =
+                egui::Stroke::new(1.0_f32, background.lerp_to_gamma(text, 0.22));
+            ui.add(search_bar)
+        })
+        .inner;
     let inset = egui::vec2(f32::from(margin.left) * 0.5, 0.0);
     let center = response.rect.left_center() + inset;
     Icon::Search.image(hint, 16.0).paint_at(

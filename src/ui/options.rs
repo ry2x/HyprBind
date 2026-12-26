@@ -103,12 +103,12 @@ pub fn show(
             .with_title("HyprBind – Options")
             .with_min_inner_size([360.0, 380.0])
             .with_inner_size([480.0, 580.0]),
-        |ctx, _| {
-            if ctx.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape)) {
+        |ui, _| {
+            if ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape)) {
                 *open = false;
             }
             egui::CentralPanel::default()
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     egui::ScrollArea::vertical()
                         .show(ui, |ui| contents(ui, config, has_submaps))
                         .inner

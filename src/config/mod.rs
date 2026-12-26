@@ -28,7 +28,7 @@ pub fn write_default_css(overwrite: bool) -> Result<PathBuf, String> {
                 format!("Failed to open {}: {e}", path.display())
             }
         })?;
-    file.write_all(include_bytes!("../../hyprbind-theme.sample.css"))
+    file.write_all(include_bytes!("../../assets/hyprbind-theme.sample.css"))
         .map_err(|e| format!("Failed to write CSS: {e}"))?;
     Ok(path)
 }

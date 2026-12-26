@@ -19,11 +19,9 @@ fn read_face(path: &Path, index: u32) -> Option<FontData> {
         return None;
     }
     let bytes = fs::read(path).ok()?;
-    // epaint panics on invalid data. Validate with its parser before registration.
-    ab_glyph::FontRef::try_from_slice_and_index(&bytes, index).ok()?;
-    let mut data = FontData::from_owned(bytes);
-    data.index = index;
-    Some(data)
+    // Validate the selected face with the same parser as epaint.
+    skrifa::FontRef::from_index(&bytes, index).ok()?;
+    Some(FontData::from_blob(std::sync::Arc::new(bytes), index))
 }
 
 pub fn resolve(family: &str) -> Vec<FontData> {
@@ -59,8 +57,7 @@ pub fn resolve(family: &str) -> Vec<FontData> {
             }
         }
     }
-    // egui's default_fonts feature embeds four fonts. If fontconfig is
-    // unavailable, try common Linux system fonts directly instead.
+    // Without bundled fonts, try common Linux font paths if fontconfig fails.
     if fonts.is_empty() {
         let fallback = [
             "/usr/share/fonts/noto/NotoSans-Regular.ttf",

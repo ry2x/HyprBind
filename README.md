@@ -13,7 +13,7 @@ description, command or submap, then export the results as JSON or plain text.
   `hyprctl -j binds` and checks the active submap with `hyprctl submap`.
 - For the GUI, install `fontconfig` (provides `fc-match`) and a system font.
   Install fonts for the scripts you use, such as Noto Sans CJK for Japanese.
-- Building from source requires stable Rust and Cargo.
+- Building from source requires stable Rust 1.95 or later and Cargo.
 
 ## Install or build
 
@@ -26,10 +26,17 @@ cargo run --locked
 Build a release binary with `cargo build --release --locked`. Run it with
 `./target/release/HyprBind` or install it with `cargo install --path . --locked`.
 
-On Arch Linux, run `makepkg -si` in the checkout or install a package from
-[Releases](https://github.com/ry2x/HyprBind/releases). The Arch package installs
-`hyprbind`. The Cargo binary is named `HyprBind`. The examples below use the Arch
-name. From the checkout, replace `hyprbind` with `cargo run --quiet --`.
+On Arch Linux, install a package from [Releases](https://github.com/ry2x/HyprBind/releases)
+or use the [PKGBUILD](packaging/arch/PKGBUILD) to build the current Git commit.
+Run this command from the repository root.
+
+```bash
+(cd packaging/arch && makepkg -si)
+```
+
+The Arch package installs `hyprbind`. The Cargo binary is named `HyprBind`.
+The examples below use the Arch name. From the checkout, replace `hyprbind`
+with `cargo run --quiet --`.
 
 ## Inspect keybindings
 
@@ -127,7 +134,7 @@ hyprbind --write-default-css
 hyprbind --write-default-css --force
 ```
 
-The [sample CSS](hyprbind-theme.sample.css) lists the supported variables.
+The [sample CSS](assets/hyprbind-theme.sample.css) lists the supported variables.
 They override the selected light or dark theme. HyprBind checks for changes
 once a second. **Options → Reload CSS** applies edits immediately.
 Use one variable per line. `@import` is unsupported.
@@ -140,9 +147,9 @@ HyprBind uses Rust, eframe, egui, egui_extras, image, clap and serde.
 The [application icon](assets/icons/hyprbind.png) and
 [SVG icons](assets/icons/) are embedded. Fonts come from your system.
 
-- HyprBind source code is licensed under [MIT](LICENSE-MIT).
+- HyprBind source code is licensed under [MIT](licenses/LICENSE-MIT).
 - [Lucide](https://lucide.dev/) icons from `lucide-static` 0.562.0 use white
-  strokes for theme tinting. See [ISC and MIT notices](LICENSE-LUCIDE)
+  strokes for theme tinting. See [ISC and MIT notices](licenses/LICENSE-LUCIDE)
   for Lucide and Feather contributors.
 - The Super key uses [Tabler's Windows icon](https://tabler.io/icons/icon/brand-windows)
-  with a white fill for theme tinting. See the [Tabler MIT license](LICENSE-TABLER).
+  with a white fill for theme tinting. See the [Tabler MIT license](licenses/LICENSE-TABLER).

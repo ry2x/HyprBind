@@ -2,6 +2,7 @@
 name = "HyprBind"
 version = "0.1.4"
 edition = "2024"
+rust-version = "1.95"
 license = "MIT AND ISC"
 authors = ["Ry2X <45420571+ry2x@users.noreply.github.com>"]
 description = "A GUI to display Hyprland keybindings"
@@ -14,29 +15,29 @@ exclude = [
   ".github/",
   ".idea/",
   "AGENTS.md",
-  "PKGBUILD",
   "docs/",
+  "packaging/",
   "rust-toolchain.toml",
 ]
 
 [dependencies]
-ab_glyph = "0.2.33"
-eframe = { version = "0.33.0", default-features = false, features = [
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = { version = "0.38.1", default-features = false, features = [
+  "clipboard",
   "glow",
   "wayland",
   "x11",
 ] }
-image = { version = "0.25", default-features = false, features = ["png"] }
-egui = { version = "0.33.0", default-features = false }
-egui_extras = { version = "0.33.0", default-features = false, features = ["svg"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0.149", default-features = false, features = [
-  "std",
-] }
-clap = { version = "4.5", features = ["derive"] }
+egui = { version = "0.38.1", default-features = false }
+egui_extras = { version = "0.38.1", default-features = false, features = ["svg"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# Match epaint's font parser so validation and rendering use the same version.
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-tempfile = "3.15"
+tempfile = "3.27"
 
 [profile.release]
 opt-level = 3

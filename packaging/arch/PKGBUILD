@@ -10,8 +10,7 @@ url='https://github.com/ry2x/HyprBind'
 license=('MIT' 'ISC')
 depends=('hyprland' 'libxkbcommon' 'wayland' 'libglvnd' 'fontconfig')
 makedepends=('cargo' 'git' 'pkgconf')
-source=("$pkgname::git+file://$PWD")
-#source=("$pkgname::git+https://github.com/ry2x/HyprBind.git#branch=feat/improve-PKGBUILD-and-Cargo.toml")
+source=("$pkgname::git+file://$(git rev-parse --show-toplevel)#commit=$(git rev-parse HEAD)")
 sha256sums=('SKIP')
 
 prepare() {
@@ -23,6 +22,8 @@ prepare() {
 build() {
   cd "$pkgname"
   export CARGO_HOME="$srcdir/cargo-home"
+  # Keep local checkout paths out of the binary even without debug packages.
+  export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$srcdir=${DBGSRCDIR:-/usr/src/debug}/$pkgname"
   CARGO_TARGET_DIR=target cargo build --release --locked --offline
 }
 
@@ -32,9 +33,6 @@ package() {
   install -Dm755 "target/release/$_pkgname" "$pkgdir/usr/bin/$pkgname"
 
   install -Dm644 "assets/icons/hyprbind.png" "$pkgdir/usr/share/pixmaps/$pkgname.png"
-  install -Dm644 "hyprbind.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
-
-  install -Dm644 "LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
-  install -Dm644 "LICENSE-LUCIDE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-LUCIDE"
-  install -Dm644 "LICENSE-TABLER" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-TABLER"
+  install -Dm644 "packaging/arch/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" licenses/LICENSE-*
 }

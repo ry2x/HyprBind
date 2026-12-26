@@ -31,12 +31,12 @@ impl KeybindsApp {
     }
 
     fn handle_search_bar_focus(&self, ctx: &egui::Context) {
-        let search_bar_focused = ctx.memory(|m| m.focused() == Some(egui::Id::new("search_bar")));
+        let search_bar_focused = ctx.memory(|m| m.has_focus(ui::header::search_bar_id()));
         if !self.state.config.zen_mode
             && !search_bar_focused
             && ctx.input(|i| i.key_pressed(egui::Key::Slash))
         {
-            ctx.memory_mut(|m| m.request_focus(egui::Id::new("search_bar")));
+            ctx.memory_mut(|m| m.request_focus(ui::header::search_bar_id()));
             ctx.input_mut(|i| {
                 i.events
                     .retain(|e| !matches!(e, egui::Event::Text(s) if s == "/"));
@@ -45,7 +45,7 @@ impl KeybindsApp {
     }
 
     fn handle_keyboard_navigation(&mut self, ctx: &egui::Context, filtered_len: usize) {
-        let search_bar_focused = ctx.memory(|m| m.focused() == Some(egui::Id::new("search_bar")));
+        let search_bar_focused = ctx.memory(|m| m.has_focus(ui::header::search_bar_id()));
         if !search_bar_focused && !self.state.show_options_window && filtered_len > 0 {
             let mut sel = self.state.selected_row.unwrap_or(0);
             let changed = if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
@@ -77,7 +77,8 @@ impl KeybindsApp {
         }
     }
 
-    fn handle_options(&mut self, ctx: &egui::Context) {
+    fn handle_options(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
         let state = &mut self.state;
         let mut reload_css = false;
         if state.show_options_window {
@@ -109,16 +110,16 @@ impl KeybindsApp {
                 state.show_options_window = false;
             }
         }
-        self.theme.update(ctx, state.config.theme, reload_css);
+        self.theme.update(ui, state.config.theme, reload_css);
         if let Some(result) = &state.export_result
-            && ui::options::export_modal(ctx, result)
+            && ui::options::export_modal(ui.ctx(), result)
         {
             state.export_result = None;
         }
     }
 
-    fn render_main_ui(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn render_main_ui(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             let state = &mut self.state;
             let show_header = !state.config.zen_mode;
             let reload = show_header
@@ -127,7 +128,7 @@ impl KeybindsApp {
                     &mut state.show_options_window,
                     self.logo_texture.as_ref(),
                 );
-            if reload || ctx.input(|i| i.key_pressed(egui::Key::F5)) {
+            if reload || ui.input(|i| i.key_pressed(egui::Key::F5)) {
                 state.reload();
             }
             for error in [&state.load_error, &state.config_error]
@@ -156,7 +157,7 @@ impl KeybindsApp {
             }
             let previous = state.selected_row;
             let len = state.rows.len();
-            self.handle_keyboard_navigation(ctx, len);
+            self.handle_keyboard_navigation(ui.ctx(), len);
             let state = &mut self.state;
             let mut columns = state.config.column_visibility;
             columns.submap &= has_submaps;
@@ -173,14 +174,15 @@ impl KeybindsApp {
                 (state.sort_column, state.sort_state) =
                     sorting::next_sort_state(state.sort_column, column, state.sort_state);
                 state.refresh_rows();
-                ctx.request_repaint();
+                ui.ctx().request_repaint();
             }
         });
     }
 }
 
 impl eframe::App for KeybindsApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx();
         let state = &mut self.state;
         if state.config.zen_mode && ctx.input(|i| i.key_pressed(egui::Key::Z)) {
             state.config.zen_mode = false;
@@ -195,7 +197,7 @@ impl eframe::App for KeybindsApp {
             );
         }
         self.handle_search_bar_focus(ctx);
-        self.handle_options(ctx);
-        self.render_main_ui(ctx);
+        self.handle_options(ui);
+        self.render_main_ui(ui);
     }
 }
