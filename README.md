@@ -1,5 +1,7 @@
 # HyprBind – Hyprland Keybind Viewer
 
+[![Release](https://github.com/ry2x/HyprBind/actions/workflows/release.yml/badge.svg)](https://github.com/ry2x/HyprBind/releases) [![CI](https://github.com/ry2x/HyprBind/actions/workflows/ci.yml/badge.svg)](https://github.com/ry2x/HyprBind/actions/workflows/ci.yml)
+
 ![HyprBind logo](docs/images/logo_hyprbind_bg.png)
 
 HyprBind lists the keybindings in your running Hyprland session. Search by key,
@@ -17,6 +19,41 @@ description, command or submap, then export the results as JSON or plain text.
 
 ## Install or build
 
+### Arch Linux (AUR)
+
+Install either the prebuilt binary ([`hyprbind-bin`](https://aur.archlinux.org/packages/hyprbind-bin))
+or the source package ([`hyprbind`](https://aur.archlinux.org/packages/hyprbind)):
+
+```bash
+paru -S hyprbind-bin   # Prebuilt binary
+```
+
+```bash
+paru -S hyprbind       # Build from source
+```
+
+Or build the development package tracking `master` with [PKGBUILD/PKGBUILD](PKGBUILD/PKGBUILD):
+
+```bash
+(cd PKGBUILD && makepkg -si)
+```
+
+### GitHub Releases
+
+Download the `hyprbind-v<version>-x86_64-linux.tar.gz` archive from
+[GitHub Releases](https://github.com/ry2x/HyprBind/releases), extract it, and
+install `hyprbind` into a directory on your `PATH`:
+
+```bash
+tar -xzf hyprbind-v0.2.0-x86_64-linux.tar.gz
+install -Dm755 ./hyprbind-v0.2.0-x86_64-linux/hyprbind "$HOME/.local/bin/hyprbind"
+```
+
+The archive also includes the desktop entry, application icon, README, and
+license notices.
+
+### Build from source
+
 ```bash
 git clone https://github.com/ry2x/HyprBind.git
 cd HyprBind
@@ -26,17 +63,9 @@ cargo run --locked
 Build a release binary with `cargo build --release --locked`. Run it with
 `./target/release/HyprBind` or install it with `cargo install --path . --locked`.
 
-On Arch Linux, install a package from [Releases](https://github.com/ry2x/HyprBind/releases)
-or use the [PKGBUILD](packaging/arch/PKGBUILD) to build the current Git commit.
-Run this command from the repository root.
-
-```bash
-(cd packaging/arch && makepkg -si)
-```
-
-The Arch package installs `hyprbind`. The Cargo binary is named `HyprBind`.
-The examples below use the Arch name. From the checkout, replace `hyprbind`
-with `cargo run --quiet --`.
+The Arch package and GitHub Release binary are named `hyprbind`. The Cargo
+binary is named `HyprBind`. The examples below use `hyprbind`. From a source
+checkout, replace `hyprbind` with `cargo run --quiet --`.
 
 ## Inspect keybindings
 
