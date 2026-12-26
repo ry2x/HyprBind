@@ -68,9 +68,10 @@ validate_changelog() {
 }
 
 is_allowed_retry_commit() {
-	local base_ref=$1
-	local expected_subject=$2
-	shift 2
+	local match_mode=$1
+	local base_ref=$2
+	local expected_subject=$3
+	shift 3
 	local allowed_paths=("$@")
 
 	local ahead
@@ -95,6 +96,10 @@ is_allowed_retry_commit() {
 		return 1
 	fi
 
+	if [ "$match_mode" = "exact" ] && [ "${#changed_files[@]}" -ne "${#allowed_paths[@]}" ]; then
+		return 1
+	fi
+
 	local file allowed matched
 	for file in "${changed_files[@]}"; do
 		matched=false
@@ -112,20 +117,35 @@ is_allowed_retry_commit() {
 	return 0
 }
 
+resolve_main_upstream() {
+	local branch remote merge_ref
+
+	branch=$(git symbolic-ref --short -q HEAD) || {
+		echo "Error: main repository is in detached HEAD state" >&2
+		exit 1
+	}
+
+	if ! git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+		echo "Error: main repository branch '$branch' has no upstream tracking branch configured" >&2
+		exit 1
+	fi
+
+	remote=$(git config --get "branch.${branch}.remote" || true)
+	merge_ref=$(git config --get "branch.${branch}.merge" || true)
+	if [ -z "$remote" ] || [ -z "$merge_ref" ]; then
+		echo "Error: cannot resolve upstream remote/ref for branch '$branch'" >&2
+		exit 1
+	fi
+
+	printf '%s\t%s\n' "$remote" "$merge_ref"
+}
+
 check_main_repo_clean() {
 	local version=$1
 
 	pushd "$ROOT_DIR" >/dev/null
 
-	if ! git symbolic-ref -q HEAD >/dev/null; then
-		echo "Error: main repository is in detached HEAD state" >&2
-		exit 1
-	fi
-
-	if ! git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
-		echo "Error: main repository branch has no upstream tracking branch configured" >&2
-		exit 1
-	fi
+	resolve_main_upstream >/dev/null
 
 	if ! git diff --cached --quiet; then
 		echo "Error: main repository has staged changes; commit or unstage them first" >&2
@@ -143,8 +163,9 @@ check_main_repo_clean() {
 		exit 1
 	fi
 
+	# Main repo commit may legitimately update 1 or all tracked submodules if one was already up to date.
 	local expected_subject="chore: Update PKGBUILD submodules to $version"
-	if ! is_allowed_retry_commit '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
+	if ! is_allowed_retry_commit subset '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
 		echo "Error: main repository has unrelated unpushed commits ahead of upstream" >&2
 		exit 1
 	fi
@@ -181,7 +202,7 @@ sync_submodule_master() {
 	fi
 
 	local expected_subject="Update to version $version"
-	if ! is_allowed_retry_commit 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
+	if ! is_allowed_retry_commit exact 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
 		echo "Error: submodule '$module_path' has unrelated unpushed commits ahead of origin/master" >&2
 		exit 1
 	fi
@@ -233,12 +254,12 @@ push_submodule() {
 	fi
 
 	local expected_subject="Update to version $version"
-	if ! is_allowed_retry_commit 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
+	if ! is_allowed_retry_commit exact 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
 		echo "Error: refusing to push unexpected commits in $module_path" >&2
 		exit 1
 	fi
 
-	git push origin master
+	git push origin HEAD:refs/heads/master
 	popd >/dev/null
 }
 
@@ -264,12 +285,14 @@ commit_and_push_main_repo() {
 	fi
 
 	local expected_subject="chore: Update PKGBUILD submodules to $version"
-	if ! is_allowed_retry_commit '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
+	if ! is_allowed_retry_commit subset '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
 		echo "Error: refusing to push unexpected commits in main repository" >&2
 		exit 1
 	fi
 
-	git push
+	local remote merge_ref
+	IFS=$'\t' read -r remote merge_ref < <(resolve_main_upstream)
+	git push "$remote" "HEAD:${merge_ref}"
 	popd >/dev/null
 }
 
