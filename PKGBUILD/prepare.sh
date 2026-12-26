@@ -7,10 +7,19 @@ SUBMODULE_DIRS=(
 	"PKGBUILD/hyprbind"
 	"PKGBUILD/hyprbind-bin"
 )
+SRCDEST_DIR=""
+
+cleanup() {
+	if [ -n "$SRCDEST_DIR" ] && [ -d "$SRCDEST_DIR" ]; then
+		rm -rf "$SRCDEST_DIR"
+	fi
+}
+
+trap cleanup EXIT
 
 require_commands() {
 	local cmd
-	for cmd in git sed updpkgsums makepkg; do
+	for cmd in git sed updpkgsums makepkg mktemp; do
 		if ! command -v "$cmd" >/dev/null 2>&1; then
 			echo "Error: required command not found: $cmd" >&2
 			exit 1
@@ -58,11 +67,63 @@ validate_changelog() {
 	fi
 }
 
+is_allowed_retry_commit() {
+	local base_ref=$1
+	local expected_subject=$2
+	shift 2
+	local allowed_paths=("$@")
+
+	local ahead
+	ahead=$(git rev-list --count "${base_ref}..HEAD")
+	if [ "$ahead" -eq 0 ]; then
+		return 0
+	fi
+
+	if [ "$ahead" -ne 1 ]; then
+		return 1
+	fi
+
+	local subject
+	subject=$(git log -1 --format='%s' HEAD)
+	if [ "$subject" != "$expected_subject" ]; then
+		return 1
+	fi
+
+	local changed_files=()
+	mapfile -t changed_files < <(git diff-tree --no-commit-id --name-only -r HEAD)
+	if [ "${#changed_files[@]}" -eq 0 ]; then
+		return 1
+	fi
+
+	local file allowed matched
+	for file in "${changed_files[@]}"; do
+		matched=false
+		for allowed in "${allowed_paths[@]}"; do
+			if [ "$file" = "$allowed" ]; then
+				matched=true
+				break
+			fi
+		done
+		if [ "$matched" = false ]; then
+			return 1
+		fi
+	done
+
+	return 0
+}
+
 check_main_repo_clean() {
+	local version=$1
+
 	pushd "$ROOT_DIR" >/dev/null
 
 	if ! git symbolic-ref -q HEAD >/dev/null; then
 		echo "Error: main repository is in detached HEAD state" >&2
+		exit 1
+	fi
+
+	if ! git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+		echo "Error: main repository branch has no upstream tracking branch configured" >&2
 		exit 1
 	fi
 
@@ -82,11 +143,18 @@ check_main_repo_clean() {
 		exit 1
 	fi
 
+	local expected_subject="chore: Update PKGBUILD submodules to $version"
+	if ! is_allowed_retry_commit '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
+		echo "Error: main repository has unrelated unpushed commits ahead of upstream" >&2
+		exit 1
+	fi
+
 	popd >/dev/null
 }
 
 sync_submodule_master() {
 	local module_path=$1
+	local version=$2
 
 	if [ ! -e "$ROOT_DIR/$module_path/.git" ]; then
 		git -C "$ROOT_DIR" submodule update --init -- "$module_path"
@@ -112,6 +180,12 @@ sync_submodule_master() {
 		git checkout -b master origin/master
 	fi
 
+	local expected_subject="Update to version $version"
+	if ! is_allowed_retry_commit 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
+		echo "Error: submodule '$module_path' has unrelated unpushed commits ahead of origin/master" >&2
+		exit 1
+	fi
+
 	popd >/dev/null
 }
 
@@ -122,12 +196,12 @@ update_pkgbuild_files() {
 	pushd "$ROOT_DIR/$module_path" >/dev/null
 	sed -i "s|^pkgver=.*|pkgver=$version|" PKGBUILD
 	sed -i "s|^pkgrel=.*|pkgrel=1|" PKGBUILD
-	updpkgsums
-	makepkg --printsrcinfo > .SRCINFO
+	SRCDEST="$SRCDEST_DIR" updpkgsums
+	SRCDEST="$SRCDEST_DIR" makepkg --printsrcinfo > .SRCINFO
 	popd >/dev/null
 }
 
-commit_and_push_submodule() {
+commit_submodule() {
 	local module_path=$1
 	local version=$2
 	local changelog=$3
@@ -141,12 +215,30 @@ commit_and_push_submodule() {
 		echo "No changes to commit in $module_path"
 	fi
 
-	if [ "$(git rev-list --count origin/master..HEAD)" -gt 0 ]; then
-		git push origin master
-	else
+	popd >/dev/null
+}
+
+push_submodule() {
+	local module_path=$1
+	local version=$2
+
+	pushd "$ROOT_DIR/$module_path" >/dev/null
+
+	local ahead
+	ahead=$(git rev-list --count origin/master..HEAD)
+	if [ "$ahead" -eq 0 ]; then
 		echo "Nothing to push in $module_path"
+		popd >/dev/null
+		return
 	fi
 
+	local expected_subject="Update to version $version"
+	if ! is_allowed_retry_commit 'origin/master' "$expected_subject" PKGBUILD .SRCINFO; then
+		echo "Error: refusing to push unexpected commits in $module_path" >&2
+		exit 1
+	fi
+
+	git push origin master
 	popd >/dev/null
 }
 
@@ -163,16 +255,21 @@ commit_and_push_main_repo() {
 		echo "No changes to commit in main repository"
 	fi
 
-	if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
-		if [ "$(git rev-list --count '@{u}..HEAD')" -gt 0 ]; then
-			git push
-		else
-			echo "Nothing to push in main repository"
-		fi
-	else
-		git push
+	local ahead
+	ahead=$(git rev-list --count '@{u}..HEAD')
+	if [ "$ahead" -eq 0 ]; then
+		echo "Nothing to push in main repository"
+		popd >/dev/null
+		return
 	fi
 
+	local expected_subject="chore: Update PKGBUILD submodules to $version"
+	if ! is_allowed_retry_commit '@{u}' "$expected_subject" "${SUBMODULE_DIRS[@]}"; then
+		echo "Error: refusing to push unexpected commits in main repository" >&2
+		exit 1
+	fi
+
+	git push
 	popd >/dev/null
 }
 
@@ -186,11 +283,13 @@ main() {
 	validate_version "$version"
 	validate_changelog "$changelog"
 
-	check_main_repo_clean
+	check_main_repo_clean "$version"
+
+	SRCDEST_DIR=$(mktemp -d)
 
 	local module
 	for module in "${SUBMODULE_DIRS[@]}"; do
-		sync_submodule_master "$module"
+		sync_submodule_master "$module" "$version"
 	done
 
 	for module in "${SUBMODULE_DIRS[@]}"; do
@@ -198,7 +297,11 @@ main() {
 	done
 
 	for module in "${SUBMODULE_DIRS[@]}"; do
-		commit_and_push_submodule "$module" "$version" "$changelog"
+		commit_submodule "$module" "$version" "$changelog"
+	done
+
+	for module in "${SUBMODULE_DIRS[@]}"; do
+		push_submodule "$module" "$version"
 	done
 
 	commit_and_push_main_repo "$version" "$changelog"
