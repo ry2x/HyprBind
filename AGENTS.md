@@ -82,8 +82,10 @@ assets/                   # Runtime assets only (embedded/installed with the app
   hyprbind-theme.sample.css # Embedded default CSS for --write-default-css
 
 licenses/                 # HyprBind, Lucide and Tabler license notices
-packaging/
-  arch/                   # PKGBUILD and desktop entry for Arch Linux
+PKGBUILD/
+  PKGBUILD                # Development (-git) PKGBUILD for Arch Linux
+  hyprbind.desktop        # Desktop entry for Arch Linux packaging
+  prepare.sh              # Helper script to update and push AUR submodules
 
 docs/
   images/                 # README screenshots & documentation graphics (excluded from crate)
@@ -122,7 +124,7 @@ Focus tests on high-leverage boundaries instead of fragile UI tests:
   - `assets/` contains **runtime assets only** (optimized for size).
   - `docs/images/` contains documentation/README images and is excluded via `Cargo.toml` (`exclude`).
 - **Release consistency**:
-  - `packaging/arch/PKGBUILD` (`pkgver`, `depends`, `license`, `install` paths) must stay synchronized with `Cargo.toml`, `assets/` and `licenses/`.
+  - `PKGBUILD/PKGBUILD` and AUR `PKGBUILD` submodules (`pkgver`, `depends`, `license`, `install` paths) must stay synchronized with `Cargo.toml`, `assets/` and `licenses/`.
   - All bundled third-party assets must have accurate license files and metadata in `Cargo.toml` and `PKGBUILD`.
   - Verify packaging cleanliness with `cargo package --list`.
 
