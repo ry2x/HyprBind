@@ -1,0 +1,6 @@
+[submodule "PKGBUILD/hyprbind"]
+	path = PKGBUILD/hyprbind
+	url = ssh://aur@aur.archlinux.org/hyprbind.git
+[submodule "PKGBUILD/hyprbind-bin"]
+	path = PKGBUILD/hyprbind-bin
+	url = ssh://aur@aur.archlinux.org/hyprbind-bin.git
