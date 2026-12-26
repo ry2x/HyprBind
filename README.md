@@ -13,7 +13,7 @@ description, command or submap, then export the results as JSON or plain text.
   `hyprctl -j binds` and checks the active submap with `hyprctl submap`.
 - For the GUI, install `fontconfig` (provides `fc-match`) and a system font.
   Install fonts for the scripts you use, such as Noto Sans CJK for Japanese.
-- Building from source requires stable Rust and Cargo.
+- Building from source requires stable Rust 1.95 or later and Cargo.
 
 ## Install or build
 

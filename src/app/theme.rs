@@ -23,11 +23,12 @@ impl ThemeLoader {
             path: paths::css_path(),
             next_check: Instant::now(),
             applied: None,
-            base: (*ctx.style()).clone(),
+            base: (*ctx.global_style()).clone(),
         }
     }
 
-    pub fn update(&mut self, ctx: &egui::Context, theme: Theme, reload: bool) {
+    pub fn update(&mut self, ui: &mut egui::Ui, theme: Theme, reload: bool) {
+        let ctx = ui.ctx();
         let now = Instant::now();
         let changed = self.applied.is_none_or(|(previous, _)| previous != theme);
         if !reload && !changed && now < self.next_check {
@@ -41,17 +42,21 @@ impl ThemeLoader {
             return;
         }
 
-        let mut style = self.base.clone();
-        style.visuals = match theme {
-            Theme::Dark => egui::Visuals::dark(),
-            Theme::Light => egui::Visuals::light(),
+        let selected = match theme {
+            Theme::Dark => egui::Theme::Dark,
+            Theme::Light => egui::Theme::Light,
         };
+        let mut style = self.base.clone();
+        style.visuals = selected.default_visuals();
         if modified.is_some()
             && let Ok(contents) = fs::read_to_string(&self.path)
         {
             css::apply(&mut style, &contents);
         }
-        ctx.set_style(style);
+        ctx.set_theme(selected);
+        ctx.set_global_style(style);
+        // The root Ui was created before the theme changed.
+        ui.reset_style();
         self.applied = Some((theme, modified));
     }
 }
