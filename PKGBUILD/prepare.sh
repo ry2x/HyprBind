@@ -44,33 +44,83 @@ read_changelog() {
 
 validate_version() {
 	local version=$1
-	if [ -z "$version" ]; then
-		echo "Error: version cannot be empty" >&2
+	if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "Error: version must match MAJOR.MINOR.PATCH (e.g. 0.2.0), got: '$version'" >&2
 		exit 1
 	fi
 }
 
 validate_changelog() {
 	local changelog=$1
-	if [ -z "$changelog" ]; then
+	if [[ -z "${changelog//[[:space:]]/}" ]]; then
 		echo "Error: changelog cannot be empty" >&2
 		exit 1
 	fi
 }
 
-escape_sed_replacement() {
-	printf '%s\n' "$1" | sed 's/[\/&|\\]/\\&/g'
+check_main_repo_clean() {
+	pushd "$ROOT_DIR" >/dev/null
+
+	if ! git symbolic-ref -q HEAD >/dev/null; then
+		echo "Error: main repository is in detached HEAD state" >&2
+		exit 1
+	fi
+
+	if ! git diff --cached --quiet; then
+		echo "Error: main repository has staged changes; commit or unstage them first" >&2
+		exit 1
+	fi
+
+	local exclude_args=()
+	local module
+	for module in "${SUBMODULE_DIRS[@]}"; do
+		exclude_args+=(":!$module")
+	done
+
+	if ! git diff --quiet -- . "${exclude_args[@]}"; then
+		echo "Error: main repository has unstaged changes outside PKGBUILD submodules" >&2
+		exit 1
+	fi
+
+	popd >/dev/null
+}
+
+sync_submodule_master() {
+	local module_path=$1
+
+	if [ ! -e "$ROOT_DIR/$module_path/.git" ]; then
+		git -C "$ROOT_DIR" submodule update --init -- "$module_path"
+	fi
+
+	if [ ! -e "$ROOT_DIR/$module_path/.git" ]; then
+		echo "Error: submodule '$module_path' is not initialized or registered" >&2
+		exit 1
+	fi
+
+	pushd "$ROOT_DIR/$module_path" >/dev/null
+
+	if [ -n "$(git status --porcelain)" ]; then
+		echo "Error: submodule '$module_path' has uncommitted or untracked changes" >&2
+		exit 1
+	fi
+
+	git fetch origin master
+	if git show-ref --verify --quiet refs/heads/master; then
+		git checkout master
+		git merge --ff-only origin/master
+	else
+		git checkout -b master origin/master
+	fi
+
+	popd >/dev/null
 }
 
 update_pkgbuild_files() {
 	local module_path=$1
 	local version=$2
-	local escaped_version
-
-	escaped_version=$(escape_sed_replacement "$version")
 
 	pushd "$ROOT_DIR/$module_path" >/dev/null
-	sed -i "s|^pkgver=.*|pkgver=$escaped_version|" PKGBUILD
+	sed -i "s|^pkgver=.*|pkgver=$version|" PKGBUILD
 	sed -i "s|^pkgrel=.*|pkgrel=1|" PKGBUILD
 	updpkgsums
 	makepkg --printsrcinfo > .SRCINFO
@@ -83,14 +133,18 @@ commit_and_push_submodule() {
 	local changelog=$3
 
 	pushd "$ROOT_DIR/$module_path" >/dev/null
-	git checkout master
-	git add PKGBUILD .SRCINFO
+	git add -- PKGBUILD .SRCINFO
 
-	if ! git diff --cached --quiet; then
-		git commit -m "Update to version $version" -m "Changelog: $changelog"
-		git push origin master
+	if ! git diff --cached --quiet -- PKGBUILD .SRCINFO; then
+		git commit -m "Update to version $version" -m "Changelog: $changelog" -- PKGBUILD .SRCINFO
 	else
 		echo "No changes to commit in $module_path"
+	fi
+
+	if [ "$(git rev-list --count origin/master..HEAD)" -gt 0 ]; then
+		git push origin master
+	else
+		echo "Nothing to push in $module_path"
 	fi
 
 	popd >/dev/null
@@ -101,13 +155,22 @@ commit_and_push_main_repo() {
 	local changelog=$2
 
 	pushd "$ROOT_DIR" >/dev/null
-	git add "${SUBMODULE_DIRS[@]}"
+	git add -- "${SUBMODULE_DIRS[@]}"
 
-	if ! git diff --cached --quiet; then
-		git commit -m "chore: Update PKGBUILD submodules to $version" -m "" -m "Changelog: $changelog"
-		git push
+	if ! git diff --cached --quiet -- "${SUBMODULE_DIRS[@]}"; then
+		git commit -m "chore: Update PKGBUILD submodules to $version" -m "" -m "Changelog: $changelog" -- "${SUBMODULE_DIRS[@]}"
 	else
 		echo "No changes to commit in main repository"
+	fi
+
+	if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+		if [ "$(git rev-list --count '@{u}..HEAD')" -gt 0 ]; then
+			git push
+		else
+			echo "Nothing to push in main repository"
+		fi
+	else
+		git push
 	fi
 
 	popd >/dev/null
@@ -123,9 +186,13 @@ main() {
 	validate_version "$version"
 	validate_changelog "$changelog"
 
-	git -C "$ROOT_DIR" submodule update --init --recursive
+	check_main_repo_clean
 
 	local module
+	for module in "${SUBMODULE_DIRS[@]}"; do
+		sync_submodule_master "$module"
+	done
+
 	for module in "${SUBMODULE_DIRS[@]}"; do
 		update_pkgbuild_files "$module" "$version"
 	done

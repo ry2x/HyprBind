@@ -40,12 +40,17 @@ Or build the development package tracking `master` with [PKGBUILD/PKGBUILD](PKGB
 
 ### GitHub Releases
 
-Download the Linux x86-64 `hyprbind` binary from [GitHub Releases](https://github.com/ry2x/HyprBind/releases)
-and install it into a directory on your `PATH`:
+Download the `hyprbind-v<version>-x86_64-linux.tar.gz` archive from
+[GitHub Releases](https://github.com/ry2x/HyprBind/releases), extract it, and
+install `hyprbind` into a directory on your `PATH`:
 
 ```bash
-install -Dm755 ./hyprbind "$HOME/.local/bin/hyprbind"
+tar -xzf hyprbind-v0.2.0-x86_64-linux.tar.gz
+install -Dm755 ./hyprbind-v0.2.0-x86_64-linux/hyprbind "$HOME/.local/bin/hyprbind"
 ```
+
+The archive also includes the desktop entry, application icon, README, and
+license notices.
 
 ### Build from source
 

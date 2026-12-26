@@ -29,13 +29,26 @@ jobs:
       - name: Build release
         run: cargo build --release --locked
 
-      - name: Stage release binary
-        run: install -Dm755 target/release/HyprBind dist/hyprbind
+      - name: Package release archive
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          pkg_dir="hyprbind-${RELEASE_TAG}-x86_64-linux"
+          stage_dir="dist/${pkg_dir}"
+          install -Dm755 target/release/HyprBind "${stage_dir}/hyprbind"
+          install -Dm644 PKGBUILD/hyprbind.desktop "${stage_dir}/hyprbind.desktop"
+          install -Dm644 assets/icons/hyprbind.png "${stage_dir}/hyprbind.png"
+          install -Dm644 README.md "${stage_dir}/README.md"
+          install -Dm644 -t "${stage_dir}/licenses" licenses/LICENSE-*
+          tar -C dist -czf "dist/${pkg_dir}.tar.gz" "${pkg_dir}"
 
-      - name: Upload Binary to Release
+      - name: Upload Release Archive
         uses: softprops/action-gh-release@153bb8e04406b158c6c84fc1615b65b24149a1fe # v2
         with:
-          files: dist/hyprbind
+          files: dist/hyprbind-${{ github.ref_name }}-x86_64-linux.tar.gz
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
