@@ -79,7 +79,11 @@ src/
 
 assets/                   # Runtime assets only (embedded/installed with the app)
   icons/                  # App icon & UI/keycap icons
-  fonts/                  # Bundled font (scheduled for removal once system font config lands)
+  hyprbind-theme.sample.css # Embedded default CSS for --write-default-css
+
+licenses/                 # HyprBind, Lucide and Tabler license notices
+packaging/
+  arch/                   # PKGBUILD and desktop entry for Arch Linux
 
 docs/
   images/                 # README screenshots & documentation graphics (excluded from crate)
@@ -118,7 +122,7 @@ Focus tests on high-leverage boundaries instead of fragile UI tests:
   - `assets/` contains **runtime assets only** (optimized for size).
   - `docs/images/` contains documentation/README images and is excluded via `Cargo.toml` (`exclude`).
 - **Release consistency**:
-  - `PKGBUILD` (`pkgver`, `depends`, `license`, `install` paths) must stay synchronized with `Cargo.toml` and `assets/`.
+  - `packaging/arch/PKGBUILD` (`pkgver`, `depends`, `license`, `install` paths) must stay synchronized with `Cargo.toml`, `assets/` and `licenses/`.
   - All bundled third-party assets must have accurate license files and metadata in `Cargo.toml` and `PKGBUILD`.
   - Verify packaging cleanliness with `cargo package --list`.
 
